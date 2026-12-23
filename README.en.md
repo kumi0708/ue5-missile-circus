@@ -18,6 +18,7 @@ Stop at any moment and look around inside it.
 1. Download `MissileCircus-v1.0.0-Win64.zip` from [Releases](https://github.com/kumi0708/ue5-missile-circus/releases) and extract it.
 2. Run `MissileCircus.exe` and press Play.
 
+In rare cases no picture appears right after launch (seen once in development, [cause unknown](Docs/IMPLEMENTATION_STATUS.md), Japanese). Close the app and start it again.
 The app is not code-signed, so Windows SmartScreen may warn you the first time. The SHA256 of the ZIP is on the release page.
 
 **Required**: Windows 10/11 64-bit and a GPU with Direct3D 12 (Shader Model 6).
@@ -144,5 +145,6 @@ Launch arguments and every script are described in the [build guide](Docs/BUILD.
 
 Design, code and documents were made with Claude Code from the [specification](MASTER_SPEC.md) (Japanese). Picture quality came from repeating one loop: capture fixed times and viewpoints on the real GPU, look at them, fix what is wrong.
 
-This repository contains no external art and no additional libraries. The packaged app includes the Unreal Engine runtime, which is covered by the [Unreal Engine EULA](https://www.unrealengine.com/eula).
+This repository contains no external art and no additional libraries. The packaged app includes the Unreal Engine runtime, which is covered by the [Unreal Engine EULA](https://www.unrealengine.com/eula). Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.
+
 No license has been chosen yet. Please open an issue if you would like to reuse something.

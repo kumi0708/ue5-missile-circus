@@ -18,6 +18,7 @@
 1. [Releases](https://github.com/kumi0708/ue5-missile-circus/releases) から `MissileCircus-v1.0.0-Win64.zip` をダウンロードして展開します。
 2. `MissileCircus.exe` を起動し、「上映する」を押します。
 
+まれに、起動直後に画面が出ないことがあります（開発中に1回確認、[原因は未特定](Docs/IMPLEMENTATION_STATUS.md)）。その場合は、終了して起動し直してください。
 コード署名をしていないため、初回にWindows SmartScreenの警告が出ることがあります。ZIPのSHA256は、Releaseのページに載せています。
 
 **必要な環境**: Windows 10/11 64bit、Direct3D 12（Shader Model 6）に対応したGPU。
@@ -144,5 +145,6 @@ powershell -ExecutionPolicy Bypass -File Scripts\test.ps1
 
 設計、コード、文書は、[仕様書](MASTER_SPEC.md)をもとにClaude Codeで作りました。画質は、固定した時刻と視点を実GPUで撮り、画像を見て直す作業の繰り返しで詰めています。
 
-このリポジトリに外部のアート素材や追加ライブラリは含まれません。配布版にはUnreal Engineのランタイムが含まれ、[Unreal Engine EULA](https://www.unrealengine.com/eula)が適用されます。
+このリポジトリに外部のアート素材や追加ライブラリは含まれません。配布版にはUnreal Engineのランタイムが含まれ、[Unreal Engine EULA](https://www.unrealengine.com/eula)が適用されます。Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.
+
 ライセンスは未設定です。再利用を希望する場合はIssueで連絡してください。
