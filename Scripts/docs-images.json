@@ -523,5 +523,30 @@
     "label": "After 2:49"
    }
   ]
+ },
+ {
+  "name": "review_clouds",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "x_003.png",
+    "label": "Before 0:03",
+    "dir": "Reports/Captures/before_clouds"
+   },
+   {
+    "file": "x_003.png",
+    "label": "After 0:03"
+   },
+   {
+    "file": "d_055.png",
+    "label": "Before 0:55",
+    "dir": "Reports/Captures/before_clouds"
+   },
+   {
+    "file": "d_055.png",
+    "label": "After 0:55"
+   }
+  ]
  }
 ]

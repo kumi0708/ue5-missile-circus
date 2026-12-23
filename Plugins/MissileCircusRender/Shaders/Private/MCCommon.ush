@@ -78,7 +78,7 @@ float MCCloudDensity(float3 p, float alt, bool detail)
 	float hf = (alt - MC.CloudBase) / (MC.CloudTop - MC.CloudBase);
 	if (hf <= 0 || hf >= 1) return 0;
 	float4 w = MCWeather(p.xy);
-	float cover = w.r + MC.CloudCover;
+	float cover = w.r + MC.CloudCover + 0.05f;
 	float height = lerp(0.24f, 0.62f, w.g);
 	UNROLL for (int i = 0; i < 4; i++)
 	{
@@ -92,7 +92,9 @@ float MCCloudDensity(float3 p, float alt, bool detail)
 	float4 n = MCNoiseTex.SampleLevel(MCWrap, q / 5200.0f, 0);
 	n.r = n.r * 0.55f + MCNoiseTex.SampleLevel(MCWrap, float3(q.x * 0.6f + q.y * 0.8f, q.y * 0.6f - q.x * 0.8f, q.z) / 13700.0f, 0).r * 0.45f;
 	float fbm = n.g * 0.625f + n.b * 0.25f + n.a * 0.125f;
-	float shape = saturate(MCRemap(n.r, fbm * 0.55f - 0.1f, 1, 0, 1));
+	// Billows between the cell size of the cumulus and the fine erosion: these make the cauliflower tops.
+	float3 bn = MCNoiseTex.SampleLevel(MCWrap, q / 2300.0f + 0.43f, 0).gba; float billow = bn.r * 0.6f + bn.g * 0.4f;
+	float shape = saturate(MCRemap(n.r, (fbm * 0.45f + billow * 0.55f) * 0.86f - 0.16f, 1, 0, 1));
 	float d = saturate((shape * profile - (1 - cover)) / max(cover, 0.05f));
 	d = saturate(d - (1 - saturate(hf * 7)) * fbm * 0.75f);     // sagging, broken underside
 	if (detail && d > 0)
@@ -100,9 +102,10 @@ float MCCloudDensity(float3 p, float alt, bool detail)
 		float3 dn = MCDetailTex.SampleLevel(MCWrap, q / 640.0f, 0).rgb;
 		float df = dn.r * 0.55f + dn.g * 0.3f + dn.b * 0.15f;
 		float e = lerp(1 - df, df, saturate(hf * 7));
-		d = saturate((d - e * 0.40f) / (1 - e * 0.40f));
+		d = saturate((d - e * 0.52f) / (1 - e * 0.52f));
 		float3 dn2 = MCDetailTex.SampleLevel(MCWrap, q / 137.0f, 0).rgb;
 		d = saturate(d - dn2.g * 0.20f * (1 - d));
+		d = saturate(d * 3.4f);     // firm edges: the body is opaque a few metres behind the surface
 	}
 	return d * lerp(0.55f, 1.15f, hf) * MC.CloudDensity;
 }
@@ -111,12 +114,12 @@ float MCCloudDensity(float3 p, float alt, bool detail)
 float MCCloudSunDepth(float3 p, float alt, int steps, bool detail)
 {
 	float3 s = MCSunDir();
-	float od = 0, t = 0, dt = 45;
+	float od = 0, t = 0, dt = 30;
 	for (int i = 0; i < steps; i++)
 	{
 		float3 q = p + s * (t + dt * 0.5f);
 		od += MCCloudDensity(q, alt + s.z * (t + dt * 0.5f), detail && i < 2) * dt;
-		t += dt; dt *= 2.1f;
+		t += dt; dt *= 2.3f;
 	}
 	return od;
 }

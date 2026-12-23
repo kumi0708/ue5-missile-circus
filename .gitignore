@@ -11,6 +11,7 @@ Reports/logs/
 Reports/Captures/
 Reports/tmp/
 Content/MissileCircus/Generated/
-Source/MissileCircus/Diagnostics/BuildInfo.gen.h
+Source/MissileCircus/BuildInfo.gen.h
+Reports/BuildInfo.json
 Build/
 Reports/benchmarks/probe*

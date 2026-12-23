@@ -61,12 +61,16 @@ float3 Shade(FLight l, float3 p, float alt, float dens, int steps)
 	UNROLL for (int i = 0; i < 3; i++)
 	{
 		float ph = lerp(HG(l.cosA, -0.15f * g), HG(l.cosA, 0.72f * g), 0.62f);
-		s += b * ph * exp(-od * a); a *= 0.22f; b *= 0.58f; g *= 0.5f;
+		s += b * ph * exp(-od * a); a *= 0.22f; b *= 0.50f; g *= 0.5f;
 	}
 	float powder = 1 - 0.65f * exp(-dens * 260);
-	float3 sun = lerp(l.sun0, l.sun1, hf) * s * 3.1f * lerp(powder, 1, saturate(l.cosA * 0.5f + 0.5f));
+	float3 sun = lerp(l.sun0, l.sun1, hf) * s * 3.7f * lerp(powder, 1, saturate(l.cosA * 0.5f + 0.5f));
 	float open = exp(-dens * 25) ;
-	float3 amb = lerp(l.side * 0.30f + l.up * 0.45f, l.up * 1.35f + l.side * 0.20f, sqrt(hf)) * lerp(0.5f, 1.0f, open);
+	float3 amb = lerp(l.side * 0.30f + l.up * 0.45f, l.up * 1.15f + l.side * 0.15f, sqrt(hf)) * lerp(0.42f, 1.0f, open);
+	// Sky light is blocked by the cloud just above and towards the sun side, which draws the creases between billows.
+	float3 up = normalize(float3(MCSunDir().xy * 0.6f, 1)) * 55;
+	float above = MCCloudDensity(p + up, alt + up.z, true) + (steps > 3 ? MCCloudDensity(p + up * 3, alt + up.z * 3, false) : 0);
+	amb *= lerp(0.42f, 1.55f, exp(-above * 26));
 	return sun + amb;
 }
 

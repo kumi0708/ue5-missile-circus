@@ -1,0 +1,55 @@
+{
+	"build":
+	{
+		"Version": "1.0.0",
+		"Git commit": "d75f84f",
+		"Built (UTC)": "2026-12-23 12:51",
+		"Engine": "Unreal Engine 5.9.0-61469031+++UE5+Release-5.9",
+		"Configuration": "Shipping / Win64",
+		"Compiler": "MSVC 14.44.35230",
+		"Windows SDK": "10.0.26100.0",
+		"Build OS": "Windows 10.0.26300"
+	},
+	"runtime":
+	{
+		"OS": "Windows 11 (26H2) [10.0.26300.10251]",
+		"CPU": "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz (6/12)",
+		"GPU": "NVIDIA GeForce RTX 2060",
+		"Driver": "621.47",
+		"RHI": "D3D12 (SM6)",
+		"Video memory": "5.8 GB",
+		"Memory in use": "1.07 / 15.8 GB",
+		"Output": "1920 x 1080",
+		"Internal": "1287 x 724"
+	},
+	"architecture":
+	{
+		"Time": "DemoClock: one double, seekable both ways",
+		"Choreography": "FMCShow: seeded closed-form curves, no simulation state",
+		"Smoke": "Compute-evaluated puffs, counting sort, 8-slice deep opacity shadows",
+		"Clouds": "Ray-marched procedural volumes with temporal upsampling and a froxel volume",
+		"Solids": "C++ generated meshes, HLSL panel materials, virtual shadow maps",
+		"Frame": "UE deferred renderer, custom RDG passes before DOF, TSR",
+		"Sound": "All sound synthesised at start-up, played by the demo clock",
+		"Interface": "Slate, no image assets",
+		"External assets": "None"
+	},
+	"benchmark":
+	{
+		"quality": 2,
+		"warmup_s": 30,
+		"duration_s": 180,
+		"frames": 17541,
+		"average_fps": 97.447646322559763,
+		"low_1_percent_fps": 43.645331927857342,
+		"p50_ms": 9.6302032470703125,
+		"p95_ms": 15.138700485229492,
+		"p99_ms": 18.678798675537109,
+		"max_ms": 40.937900543212891,
+		"gpu_p50_ms": 9.3722000122070312,
+		"gpu_p95_ms": 14.732099533081055,
+		"memory_mb": 1098.8125,
+		"trails_total": 3424,
+		"puffs_total": 1632487
+	}
+}

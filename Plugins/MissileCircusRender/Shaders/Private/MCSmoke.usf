@@ -293,7 +293,7 @@ void SmokePS(FSmokeVS i, out float4 OutColor : SV_Target0, out float4 OutMeta : 
 	float cosA = dot(V, L);
 	float wrap = saturate(ndl * 0.62f + 0.38f);
 	float thick = saturate(d.Opacity * 1.5f);
-	float back = HG(cosA, 0.68f) * 0.9f * (1 - a * 0.75f);        // bright rims when looking into the sun
+	float back = HG(cosA, 0.68f) * 0.6f * (1 - a * 0.75f);        // bright rims when looking into the sun
 	float3 alb = Albedo[(uint)style];
 	if (MC.DebugMode == 7) alb = CategoryColor(d.Style >> 4);
 	float selfOcc = lerp(1, 0.30f + 1.05f * puffy, thick);
