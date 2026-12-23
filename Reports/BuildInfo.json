@@ -1,8 +1,8 @@
 {
     "version":  "1.0.0",
-    "commit":  "8d19f9d",
+    "commit":  "b0d3951",
     "dirty":  true,
-    "built_utc":  "2026-12-23 12:06",
+    "built_utc":  "2026-12-23 12:37",
     "engine":  "5.9.0",
     "compiler":  "MSVC 14.44.35230",
     "windows_sdk":  "10.0.26100.0",

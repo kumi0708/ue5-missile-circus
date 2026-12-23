@@ -14,6 +14,7 @@
 #include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Engine/UserInterfaceSettings.h"
 #include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SUniformGridPanel.h"
@@ -95,7 +96,7 @@ public:
 		auto Text = [&](const FString& s, float x, float y, const FSlateFontInfo& F, FLinearColor Cl, int32 Ly) { Cl.A *= Al; FSlateDrawElement::MakeText(O, L + Ly, G.ToPaintGeometry(FVector2f(300, 20), FSlateLayoutTransform(FVector2f(x, y))), s, F, ESlateDrawEffect::None, Cl); };
 		if (Key != S.Tracks().Num()) { Key = S.Tracks().Num(); Graph.SetNum(181); int32 M = 1; for (int32 i = 0; i <= 180; i++) { Graph[i] = S.CountAlive(FDemoClock::World(i)); M = FMath::Max(M, int32(Graph[i])); } for (float& V : Graph) V = FMath::Sqrt(V / M); }
 		const auto& Ch = FMCShow::Chapters(); const double Now = C->Clock.Time; const int32 Cur = FMCShow::ChapterAt(Now);
-		for (int32 i = 0; i < Ch.Num(); i++) { const float a = X(Ch[i].Start) + (i ? 1.5f : 0), b = X(Ch[i].End); Box(a, Y0, b - a, H, i == Cur ? FLinearColor(1, 1, 1, .14f) : FLinearColor(1, 1, 1, .065f), 0); if (b - a > 40) Text(C->En() ? FString(Ch[i].En) : FString(Ch[i].Ja), a + 2, Z.Y - 14, Font("Regular", 8), i == Cur ? White : Dim, 2); }
+		for (int32 i = 0; i < Ch.Num(); i++) { const float a = X(Ch[i].Start) + (i ? 1.5f : 0), b = X(Ch[i].End); Box(a, Y0, b - a, H, i == Cur ? FLinearColor(1, 1, 1, .14f) : FLinearColor(1, 1, 1, .065f), 0); if (b - a > 40) Text(C->En() ? FString(Ch[i].En) : FString(Ch[i].Ja), a + 2, Z.Y - 14, Font("Regular", 9), i == Cur ? White : Dim, 2); }
 		for (int32 i = 0; i < 180; i++) { const float h = Graph[i] * (H - 3); if (h > .5f) Box(X(i), Y0 + H - h, X(1) + .5f, h, i < Now ? FLinearColor(1.f, .52f, .15f, .55f) : FLinearColor(.45f, .70f, 1.f, .26f), 1); }
 		for (const FMCBlast& B : S.Blasts()) if (B.Kind > 0) Box(X(FDemoClock::FilmFromWorld(B.T)) - .5f, Y0, 1, 4, FLinearColor(1, .82f, .45f, .85f), 2);
 		for (const FMCBookmark& B : C->Bookmarks) { Box(X(B.Time) - 1.5f, Y0 - 6, 3, 6, Cyan, 3); }
@@ -140,7 +141,11 @@ private: TWeakObjectPtr<AMCController> C;
 #define TR(J, E) (C->En() ? T(TEXT(E)) : T(TEXT(J)))
 
 void SMCUi::Construct(const FArguments& A) { C = A._Owner; bLang = C->Settings.bEnglish; SetVisibility(EVisibility::SelfHitTestInvisible); ChildSlot[ Build() ]; }
-float SMCUi::Scale() const { FVector2D V(1920, 1080); if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(V); return FMath::Clamp(FMath::Min(float(V.Y) / 1080.f, float(V.X) / 1700.f) * 1.12f, .72f, 3.f); }
+float SMCUi::Scale() const { FVector2D V(1920, 1080); if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(V); 
+	// The engine already scales viewport widgets by its own DPI curve; undo that so the size is decided in one place.
+	const float Engine = FMath::Max(GetDefault<UUserInterfaceSettings>()->GetDPIScaleBasedOnSize(FIntPoint(int32(V.X), int32(V.Y))), .1f);
+	return FMath::Clamp(FMath::Min(float(V.Y) / 1080.f, float(V.X) / 1700.f) * 1.12f, .84f, 3.f) / Engine;
+}
 bool SMCUi::Hud() const { return C.IsValid() && C->bHud && !C->bPhoto && !C->bTitle && !C->bMenu && !C->bAbout; }
 
 TSharedRef<SWidget> SMCUi::Build()
@@ -242,7 +247,7 @@ void SMCUi::FillTargets()
 {
 	AMCController* P = C.Get(); if (!Targets || !P->Stage) return; const FMCShow& S = P->Stage->GetShow(); const double W = FDemoClock::World(P->Clock.Time); TArray<FMCTarget> L; for (int32 i = 0; i < S.Actors().Num(); i++) if (S.ActorAlive(S.Actors()[i], W)) L.Add({ false, i }); TArray<int32> A; S.AliveTracks(W, A); int32 n = 0; for (int32 k = 0; k < A.Num() && n < 6; k += FMath::Max(1, A.Num() / 6), n++) L.Add({ true, A[k] });
 	uint32 K = P->En(); for (const FMCTarget& X : L) if (!X.bTrack) K = HashCombine(K, uint32(X.Index)); K = HashCombine(K, uint32(A.Num() > 0)); K = HashCombine(K, uint32(P->Clock.Time / 3)); if (K == TargetKey) return; TargetKey = K; Targets->ClearChildren();
-	TMap<FString, int32> Count; for (const FMCTarget& X : L) { FString N = X.bTrack ? (P->En() ? TEXT("Trail") : TEXT("軌跡")) : FString(P->En() ? S.Actors()[X.Index].En : S.Actors()[X.Index].Ja); if (X.bTrack) N += FString::Printf(TEXT(" #%d"), X.Index); else { const int32 q = ++Count.FindOrAdd(N); if (S.Actors()[X.Index].Kind != EMCCraft::Hero) N += FString::Printf(TEXT(" %d"), q); }
+	TMap<FString, int32> Count; for (const FMCTarget& X : L) { FString N = X.bTrack ? (P->En() ? TEXT("Trail") : TEXT("軌跡")) : FString(P->En() ? S.Actors()[X.Index].En : S.Actors()[X.Index].Ja); if (X.bTrack) N += FString::Printf(TEXT(" #%d"), X.Index); else { const int32 q = ++Count.FindOrAdd(N); if (S.Actors()[X.Index].Kind == EMCCraft::Drone) N += FString::Printf(TEXT(" %d"), q); }
 		Targets->AddSlot().AutoHeight().Padding(0, 0, 0, 2)[ SNew(SButton).ButtonStyle(Btn()).IsFocusable(false).ContentPadding(FMargin(10, 5)).OnClicked_Lambda([P, X] { P->SetTarget(X); return FReply::Handled(); })[ SNew(SHorizontalBox) + SHorizontalBox::Slot().FillWidth(1)[ Txt(T(N), Font("Regular", 10), TAttribute<FSlateColor>::CreateLambda([P, X] { return FSlateColor(P->Rig.Target == X && P->Rig.View >= EMCView::Follow && P->Rig.View <= EMCView::Trail ? Amber : White); })) ] + SHorizontalBox::Slot().AutoWidth()[ Txt(TAttribute<FText>::CreateLambda([P, X] { FMCPose Q; return P->Stage && FMCRig::Resolve(P->Stage->GetShow(), X, FDemoClock::World(P->Clock.Time), Q) ? T(FString::Printf(TEXT("%.0f m"), FVector::Dist(Q.P, P->Rig.Now.P))) : T(TEXT("-")); }), Mono(8), FSlateColor(Dim)) ] ] ]; }
 	if (!L.Num()) Targets->AddSlot()[ Txt(TR("この時刻には何も飛んでいません", "Nothing is flying at this time"), Font("Regular", 9), FSlateColor(Dim)) ];
 }

@@ -424,6 +424,7 @@ FScreenPassTexture FExtension::Render(FRDGBuilder& G, const FSceneView& View, co
 		P.CloudFroxel = Froxel; P.SceneDepthTex = Depth;
 		P.Puffs = G.CreateSRV(G.RegisterExternalBuffer(PuffBuf)); P.Args = ArgsU;
 		P.OutDraws = G.CreateUAV(DrawBuf); P.OutKeys = G.CreateUAV(Keys); P.Bins = BinsU;
+		if (!Count) { AddClearUAVPass(G, P.OutKeys, 0u); AddClearUAVPass(G, P.OutDraws, 0u); }     // quiet moments have no smoke, but the sort still reads its inputs
 		if (Count) Compute<FSmokeCullCS>(G, RDG_EVENT_NAME("Cull %d", Count), View, P, FComputeShaderUtils::GetGroupCount(Count, 64));
 		Compute<FSmokeArgsCS>(G, RDG_EVENT_NAME("Args"), View, P, FIntVector(1));
 		Compute<FSmokeScanCS>(G, RDG_EVENT_NAME("DepthSort.Scan"), View, P, FIntVector(1));

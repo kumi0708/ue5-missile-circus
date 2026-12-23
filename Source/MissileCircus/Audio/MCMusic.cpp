@@ -35,7 +35,7 @@ int32 UMCMusic::OnGenerateAudio(float* Out, int32 Num)
 {
 	FMemory::Memzero(Out, Num * sizeof(float)); if (!bReady) return Num; { FScopeLock K(&Lock); Local = Shared; } const FState& S = Local; const int32 F = Num / 2; const double SR = MCSynth::Rate;
 	// Where the clock is now, plus what is still queued in front of the listener
-	const double Now = FPlatformTime::Seconds(), Want = S.Time + (S.bPlay ? S.Rate * (FMath::Min(Now - S.Stamp, .2) + Latency) : 0); double Err = Want - Pos; Drift = float(Err * 1000); double Rate = S.Rate; bool bJump = FMath::Abs(Err) > .09; const bool bOn = S.bPlay && Now - S.Stamp < .5;
+	const double Now = FPlatformTime::Seconds(), Want = S.Time + (S.bPlay ? S.Rate * (FMath::Min(Now - S.Stamp, .2) + Latency) : 0); double Err = Want - Pos; Drift = float(Err * 1000); double Rate = S.Rate; bool bJump = FMath::Abs(Err) > .05; const bool bOn = S.bPlay && Now - S.Stamp < .5;
 	if (!bJump) Rate += FMath::Clamp(Err * 1.2, -.02, .02) * FMath::Min(1.0, FMath::Abs(S.Rate) * 2);
 	// Voices keep their slot by event so gains can glide
 	FVoice Nx[MaxVoices]; bool Used[MaxVoices] = {}; for (int32 i = 0; i < MaxVoices; i++) if (Cur[i].Id >= 0) for (int32 k = 0; k < MaxVoices; k++) if (!Used[k] && S.V[k].Id == Cur[i].Id) { Nx[i] = S.V[k]; Used[k] = true; break; }
