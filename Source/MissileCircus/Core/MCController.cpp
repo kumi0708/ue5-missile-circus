@@ -4,6 +4,7 @@
 #include "Diagnostics/MCBuildInfo.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Engine.h"
+#include "HAL/PlatformSplash.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
@@ -146,6 +147,8 @@ void AMCController::AutoQuality()
 void AMCController::PlayerTick(float Dt)
 {
 	Super::PlayerTick(Dt); if (!Stage || bQuitting) return; const double Now = FPlatformTime::Seconds(), Real = FMath::Clamp(Now - LastReal, 0.0, .25); LastReal = Now; FrameNo++;
+	// The engine drops its start-up picture on the first tick, before the first frame is on screen. Keep it until a few frames have gone out.
+	static int32 ReadyFrames = 0; if (ReadyFrames < 5) { if (FMCRenderer::IsReady()) ReadyFrames++; if (ReadyFrames < 5) FPlatformSplash::Show(); else FPlatformSplash::Hide(); }
 	Frames.Frame(); if (!FSlateApplication::Get().IsActive() && !bAuto) { /* background: keep running, the overlay simply shows the real rate */ }
 	if (!bReady) { if (FMCRenderer::IsReady() && Music->IsReady()) bReady = true; else if (Now - Boot > 180) { Finish(3, TEXT("renderer or sound not ready within 180 s")); return; } }
 	FMCRig::FInput I; if (!bAuto) ReadInput(Real, I);
