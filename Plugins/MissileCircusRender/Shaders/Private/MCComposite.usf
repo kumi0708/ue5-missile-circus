@@ -23,14 +23,19 @@ float4 Froxel(float2 uv, float dist)
 	float w = log(max(dist, FROXEL_NEAR) / FROXEL_NEAR) / log(FROXEL_FAR / FROXEL_NEAR);
 	return lerp(float4(0, 0, 0, 1), CloudFroxel.SampleLevel(MCClamp, float3(uv, w), 0), saturate(dist / FROXEL_NEAR));
 }
+// Cloud in front of a solid. The froxels are coarse, so where they are dense the finer march, which stops at the same solid, takes over.
+float4 CloudBefore(float2 uv, float dist)
+{
+	float4 f = Froxel(uv, dist); return lerp(CloudColor.SampleLevel(MCClamp, uv, 0), f, smoothstep(0.05f, 0.6f, f.a));
+}
 
 // ---- Sea -----------------------------------------------------------------------------------------------------------
 float3 WaveNormal(float2 p, float dist)
 {
-	float t = MC.Time; float2 g = 0; float amp = 0.34f, len = 420;
-	for (int i = 0; i < 5; i++)
+	float t = MC.Time; float2 g = 0; float amp = 0.22f, len = 2300;
+	for (int i = 0; i < 7; i++)
 	{
-		float fade = saturate(1.6f - dist / (len * 160));
+		float fade = saturate(1.5f - dist / (len * 26));
 		if (fade > 0)
 		{
 			float2 q = p / len; float2 mv = float2(t * 0.9f, t * 0.5f) * (i & 1 ? 1 : -0.7f) / len * (3 + i);
@@ -38,7 +43,7 @@ float3 WaveNormal(float2 p, float dist)
 			float a = MCDetailTex.SampleLevel(MCWrap, uvw, 0).a, b = MCDetailTex.SampleLevel(MCWrap, uvw + float3(0.012f, 0, 0), 0).a, c = MCDetailTex.SampleLevel(MCWrap, uvw + float3(0, 0.012f, 0), 0).a;
 			g += float2(b - a, c - a) * amp * fade * 4.2f;
 		}
-		p = float2(p.x * 0.8f - p.y * 0.6f, p.x * 0.6f + p.y * 0.8f); len *= 0.36f; amp *= 0.78f;
+		p = float2(p.x * 0.8f - p.y * 0.6f, p.x * 0.6f + p.y * 0.8f); len *= 0.43f; amp *= i < 2 ? 1.25f : 0.80f;
 	}
 	return normalize(float3(-g, 1));
 }
@@ -59,6 +64,20 @@ float3 Sea(float3 d, float t)
 	float3 spec = sun * shade * min(D * fh * 0.25f / max(0.12f, ndv), 60.0f);
 	float3 body = float3(0.004f, 0.030f, 0.052f) * (sun * shade * saturate(L.z + 0.1f) + MCSky(float3(0, 0, 1)) * 2.5f);
 	return lerp(body, MCSky(r) * lerp(0.75f, 1, shade), F) + spec;
+}
+// The engine's own sky just above the horizon, read from the picture so that sea and sky meet without a seam.
+float3 HorizonSky(float3 d)
+{
+	float hz = -sqrt(2 * max(MC.CameraPos.z, 1) / EARTH_R); float2 h = normalize(d.xy);
+	// Step sideways along the horizon when a craft covers the first choice.
+	LOOP for (int i = 0; i < 9; i++)
+	{
+		float a = ((i + 1) / 2) * 0.09f * (i & 1 ? 1 : -1), s, k; sincos(a, s, k); float3 q = normalize(float3(h.x * k - h.y * s, h.x * s + h.y * k, hz + 0.010f));
+		float4 c = mul(float4(q * 1e5f, 0), View.TranslatedWorldToClip); if (c.w <= 0) continue;
+		float2 u = c.xy / c.w * float2(0.5f, -0.5f) + 0.5f; if (any(u < 0) || any(u > 1)) continue;
+		int2 p = int2(ViewRect.xy + u * (ViewRect.zw - 1)); if (SceneDepthTex.Load(int3(p, 0)).r <= 0) return SceneColorTex.Load(int3(p, 0)).rgb * View.OneOverPreExposure;
+	}
+	return MCSky(normalize(float3(d.xy, hz + 0.035f)));
 }
 bool SeaHit(float3 d, out float t)
 {
@@ -177,7 +196,7 @@ void MainPS(float4 pos : SV_POSITION, out float4 Out : SV_Target0)
 			float emissive = max(0, max(scene.r, max(scene.g, scene.b)) / white - 1.6f); lit = lerp(lit, scene / white * 0.5f, saturate(emissive));
 			col = lerp(lit, MC.CelHaze, 1 - exp(-ray / 16000)) * white;
 		}
-		float4 cl = sky ? CloudColor.SampleLevel(MCClamp, uv, 0) : Froxel(uv, ray);
+		float4 cl = sky ? CloudColor.SampleLevel(MCClamp, uv, 0) : CloudBefore(uv, ray);
 		float ca = 1 - cl.a;
 		if (ca > 0.02f)
 		{
@@ -212,10 +231,10 @@ void MainPS(float4 pos : SV_POSITION, out float4 Out : SV_Target0)
 
 	if (sky)
 	{
-		if (sea) { float4 ap = MCAerial(d * min(seaT, 118000)); scene = Sea(d, seaT) * ap.a + ap.rgb; float hz = -sqrt(2 * max(MC.CameraPos.z, 1) / EARTH_R); scene = lerp(scene, MCSky(normalize(float3(d.xy, hz + 0.035f))), smoothstep(0.25f, 1.0f, seaT / sqrt(2 * EARTH_R * max(MC.CameraPos.z, 200)))); }
-		else { scene += Stars(d); float4 ci = Cirrus(d); scene = scene * ci.a + ci.rgb; }
+		if (sea) { float4 ap = MCAerial(d * min(seaT, 118000)); scene = Sea(d, seaT) * ap.a + ap.rgb; scene = lerp(scene, HorizonSky(d), smoothstep(0.30f, 0.97f, seaT / sqrt(2 * EARTH_R * max(MC.CameraPos.z, 200)))); }
+		else { if (MC.LayerSea > 0 && d.z < 0.004f - sqrt(2 * max(MC.CameraPos.z, 1) / EARTH_R)) scene = HorizonSky(d); scene += Stars(d); float4 ci = Cirrus(d); scene = scene * ci.a + ci.rgb; }
 	}
-	float4 cloud = sky ? CloudColor.SampleLevel(MCClamp, uv, 0) : Froxel(uv, ray);
+	float4 cloud = sky ? CloudColor.SampleLevel(MCClamp, uv, 0) : CloudBefore(uv, ray);
 	FSmokeSample sm = FetchSmoke(uv, dist); float smokeA = saturate(sm.color.a);
 	float3 col = scene * cloud.a * (1 - smokeA);
 	if (smokeA > 0.002f)

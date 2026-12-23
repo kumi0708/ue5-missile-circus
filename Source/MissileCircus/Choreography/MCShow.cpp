@@ -48,9 +48,12 @@ double FMCShow::Thrust(double T) const { return .55 + .75 * Window(12, 19.5, .5,
 
 FMCPose FMCShow::Hero(double T) const
 {
-	const FVector V = Path.Eval(T, 1), A = Path.Eval(T, 2), X = V.GetSafeNormal();
+	const FVector V = Path.Eval(T, 1), X = V.GetSafeNormal();
+	// A craft rolls with inertia: average the acceleration over about a second so that a reversing turn becomes a steady roll.
+	FVector A(0); double Sum = 0; for (int32 i = -6; i <= 6; i++) { const double G = 1 - FMath::Square(i / 7.0); A += Path.Eval(T + i * .11, 2) * G; Sum += G; } A /= Sum;
 	// Bank into the turn: the lift direction balances sideways acceleration and gravity, exaggerated for the camera.
-	const FVector Lift = FVector(0, 0, 9.8) + A * 1.9; const FVector Up = (Lift - X * (Lift | X)).GetSafeNormal();
+	// In a steep climb "up" carries no information, so sideways acceleration fades out and the belly keeps its heading.
+	const double Level = 1 - X.Z * X.Z; const FVector Lift = FVector(0, 0, 9.8) + A * 1.9 * Level * Level; const FVector Up = (Lift - X * (Lift | X)).GetSafeNormal();
 	double Roll = 0;
 	auto Spin = [&](double S, double E, double Turns) { Roll += Smoother(S, E, T) * Turns * 2 * PI; };
 	Spin(12.1, 14.2, 1); Spin(35.2, 37.3, -1); Spin(44.4, 46.5, 1); Spin(75.0, 77.1, 1); Spin(93.8, 95.9, -1); Spin(112.0, 114.6, 1); Spin(159, 163, -1);
@@ -230,12 +233,12 @@ void FMCShow::BuildTracks(float Density)
 	Burst(b * 166, 150, FVector(700, 60, 80), 210, 6, 7, Amber, Rose, .5, .8f);
 	Wave(b * 134, 90, 1.6, 2, EMCCurve::Arc, 6.4, 320, .7, 2.4, 2, Blue, 40); Wave(b * 148, 100, 1.6, 2, EMCCurve::Spiral, 6.4, 340, .7, 2.6, 0, White, 40);
 	// Ascension: columns of light climbing with the hero; smoke thins as the air does
-	Braid(b * 176, 6, 14, 70, 1.25, 12, .22, FVector::ZeroVector, 20, 0, Blue, White, 2.4, .7f);
-	Braid(b * 188, 10, 12, 150, -.95, 14, .24, FVector::ZeroVector, 21, 5, Amber, Blue, 3.2, .34f);
-	Braid(b * 202, 12, 12, 270, .75, 15, .26, FVector::ZeroVector, 22, 5, Blue, Mint, 4.0, .20f);
-	Braid(b * 214, 16, 10, 430, -.60, 16, .28, FVector::ZeroVector, 20, 5, Amber, White, 4.6, .13f);
-	Burst(b * 220, 200, FVector(900, 0, 0), 330, 8, 5, Amber, Blue, 3.4, .12f);
-	Burst(b * 230, 240, FVector(1000, 0, 0), 420, 8, 5, Blue, Mint, 3.8, .08f);
+	Braid(b * 176, 6, 14, 70, 1.25, 12, .22, FVector::ZeroVector, 20, 0, Blue, White, 2.4, .40f);
+	Braid(b * 188, 10, 12, 150, -.95, 14, .24, FVector::ZeroVector, 21, 5, Amber, Blue, 3.2, .12f);
+	Braid(b * 202, 12, 12, 270, .75, 15, .26, FVector::ZeroVector, 22, 5, Blue, Mint, 4.0, .05f);
+	Braid(b * 214, 16, 10, 430, -.60, 16, .28, FVector::ZeroVector, 20, 5, Amber, Rose, 4.6, .03f);
+	Burst(b * 220, 200, FVector(900, 0, 0), 330, 8, 5, Amber, Blue, 3.4, .06f);
+	Burst(b * 230, 240, FVector(1000, 0, 0), 420, 8, 5, Blue, Mint, 3.8, .04f);
 
 	Algo::SortBy(TrackList, [](const FMCTrack& K) { return K.T0; });
 	MaxDur = 0; for (int32 i = 0; i < TrackList.Num(); i++) { TrackList[i].Id = i; MaxDur = FMath::Max(MaxDur, TrackList[i].Dur); }
@@ -308,7 +311,7 @@ TSharedPtr<FMCStaticData, ESPMode::ThreadSafe> FMCShow::BakeStatic() const
 			}
 			Dist += L; Prev = P;
 		}
-		const double Seg = K.LightLife > 1 ? .10 : .04; const float Gain = K.LightLife > 1 ? 9.f : K.LightLife > .4 ? 14.f : 20.f;
+		const double Seg = K.LightLife > 1 ? .10 : .04; const float Gain = K.LightLife > 1 ? 4.f : K.LightLife > .4 ? 14.f : 20.f;
 		for (double T = K.T0; T < K.End() - Seg; T += Seg) O.Trails.Add({ FVector3f(TrackPos(K, T)), K.LightLife > .4 ? .42f : .34f, FVector3f(TrackPos(K, T + Seg)), float(T), K.Light * Gain, float(K.LightLife) });
 	});
 
@@ -351,14 +354,14 @@ TSharedPtr<FMCStaticData, ESPMode::ThreadSafe> FMCShow::BakeStatic() const
 		const double End = FMath::Min(D.To, 176.0), Dt = D.Kind == EMCCraft::Heavy ? .06 : .02;
 		for (double T = FMath::Max(D.From, -8.0); T < End; T += Dt)
 		{
-			const FMCPose P = Actor(D, T); const FVector Vj = R.Dir() * .6;
-			if (D.Kind == EMCCraft::Heavy) { for (int32 s = -1; s <= 1; s += 2) for (int32 e = 0; e < 2; e++) Puff(O, T, P.At(FVector(-46, s * (16 + 14 * e), 2)), Vj, 9, 2.4, 6.5, 5, .22, 5, P.X(), 2); continue; }
+			const FMCPose P = Actor(D, T); const FVector Vj = R.Dir() * .6, Go = Actor(D, T + .02).P - Actor(D, T - .02).P;
+			if (D.Kind == EMCCraft::Heavy) { for (int32 s = -1; s <= 1; s += 2) for (int32 e = 0; e < 2; e++) Puff(O, T, P.At(FVector(-46, s * (16 + 14 * e), 2)), Vj, 9, 2.4, 6.5, 5, .22, 5, Go, 2); continue; }
 			const double Alt = P.P.Z; const double G = (Path.Eval(T, 2)).Size() / 9.8;
 			const double Gap = (Path.Eval(T, 1)).Size() * Dt; const int32 Sp = Gap < 6 ? 1 : Gap < 15 ? 2 : 3;
 			const double Vortex = FMath::Clamp((G - 1.4) * .5, 0.0, .55) * (1 - Smooth(9000, 14000, Alt)), Contrail = Window(6200, 26500, 1500, Alt) * .42;
 			const double Span = D.Kind == EMCCraft::Hero ? 7.6 : 5.0;
-			if (Vortex > .03) for (int32 s = -1; s <= 1; s += 2) Puff(O, T, P.At(FVector(-4.2, s * Span, .1)), Vj * .2, 1.6 + Vortex * 2, .14, .55, 5, Vortex * .8, 5, P.X(), Sp);
-			if (Contrail > .03) for (int32 s = -1; s <= 1; s += 2) Puff(O, T, P.At(FVector(-10, s * 1.3, 0)), Vj, 9, .7, 3.4, 5, Contrail, 5, P.X(), Sp);
+			if (Vortex > .03) for (int32 s = -1; s <= 1; s += 2) Puff(O, T, P.At(FVector(-4.2, s * Span, .1)), Vj * .2, 1.6 + Vortex * 2, .14, .55, 5, Vortex * .8, 5, Go, Sp);
+			if (Contrail > .03) for (int32 s = -1; s <= 1; s += 2) Puff(O, T, P.At(FVector(-10, s * 1.3, 0)), Vj, 9, .7, 3.4, 5, Contrail, 5, Go, Sp);
 		}
 	});
 

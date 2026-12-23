@@ -90,7 +90,8 @@ void GlowVS(uint vid : SV_VertexID, uint iid : SV_InstanceID, out FGlowInterp o)
 		else
 		{
 			a = g.P0 + GlowOffset; b = g.P1 + GlowOffset;
-			if (GlowMode == 0) { dead = age < 0 || age > g.Life; float s = saturate(age / max(g.Life, 1e-3f)); col *= pow(1 - s, 2.2f) * saturate(age * 20 + 0.2f); w *= 1 + s * 1.2f; }
+			if (GlowMode == 0) { b = lerp(a, b, saturate(age / (g.Life > 1 ? 0.10f : 0.04f)));      // grows with the head: light never runs ahead of its missile
+				col *= smoothstep(4.0f, 45.0f, length(a)); dead = age < 0 || age > g.Life; float s = saturate(age / max(g.Life, 1e-3f)); col *= pow(1 - s, 2.2f) * saturate(age * 20 + 0.2f); w *= 1 + s * 1.2f; }
 			else o.Kind = g.Life;   // flares carry their profile here
 		}
 	}

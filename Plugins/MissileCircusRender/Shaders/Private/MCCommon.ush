@@ -90,9 +90,11 @@ float MCCloudDensity(float3 p, float alt, bool detail)
 	if (cover * profile <= 0.01f) return 0;
 	float3 q = p + MC.CloudWind.xyz;
 	float4 n = MCNoiseTex.SampleLevel(MCWrap, q / 5200.0f, 0);
+	n.r = n.r * 0.55f + MCNoiseTex.SampleLevel(MCWrap, float3(q.x * 0.6f + q.y * 0.8f, q.y * 0.6f - q.x * 0.8f, q.z) / 13700.0f, 0).r * 0.45f;
 	float fbm = n.g * 0.625f + n.b * 0.25f + n.a * 0.125f;
 	float shape = saturate(MCRemap(n.r, fbm * 0.55f - 0.1f, 1, 0, 1));
 	float d = saturate((shape * profile - (1 - cover)) / max(cover, 0.05f));
+	d = saturate(d - (1 - saturate(hf * 7)) * fbm * 0.75f);     // sagging, broken underside
 	if (detail && d > 0)
 	{
 		float3 dn = MCDetailTex.SampleLevel(MCWrap, q / 640.0f, 0).rgb;

@@ -43,7 +43,7 @@ void FMCDirector::Build()
 	auto TrailRide = [&](double T0, double T1, double Want, int32 Nth, double Fov)
 	{
 		int32 Id = 0, n = 0; for (const FMCTrack& K : S->Tracks()) if (K.T0 <= Want && K.End() > T1 + .1 && K.T0 < T0 - .1 && n++ == Nth) { Id = K.Id; break; }
-		Add(T0, T1, 1.6, [=](double T, double W, double s) { const FMCTrack& K = S->Tracks()[Id]; const FMCPose P = S->TrackPose(K, W), Q = S->TrackPose(K, W + .25); const FVector X = (P.X() + Q.X()).GetSafeNormal(); return Look(P.P - X * 9 + V(0, 0, 2.2), P.P + X * 60 + (S->Hero(W).P - P.P).GetSafeNormal() * 25, Fov, 10 * FMath::Sin(T * 1.7)); });
+		Add(T0, T1, 1.6, [=](double T, double W, double s) { const FMCTrack& K = S->Tracks()[Id]; const FMCPose P = S->TrackPose(K, W), Q = S->TrackPose(K, W + .25); const FVector X = (P.X() + Q.X()).GetSafeNormal(); const FVector Sd = FVector::CrossProduct(FVector::UpVector, X).GetSafeNormal(); return Look(P.P - X * 13 + Sd * 3.4 + V(0, 0, 3.6), P.P + X * 60 + (S->Hero(W).P - P.P).GetSafeNormal() * 25, Fov, 10 * FMath::Sin(T * 1.7)); });
 	};
 	auto Sculpt = [&](double T0, double T1, double R0, double R1, double A0, double A1, double E0, double E1, double F0, double F1, FVector Aim = FVector::ZeroVector)
 	{
@@ -66,7 +66,7 @@ void FMCDirector::Build()
 	Ride(34.375, 37.5, V(78, -30, -12), V(52, -22, -6), V(-30, 0, 8), V(-20, 0, 4), 52, 56, 1.2);
 	Ride(37.5, 41.25, V(-220, 330, 330), V(20, 390, 250), V(60, 0, 20), V(30, 0, 0), 62, 56, .3);
 	Ride(41.25, 45, V(-58, 16, -14), V(-38, -14, -9), V(80, 0, 26), V(50, 0, 10), 70, 64, 1.2);
-	TrailRide(45, 47.5, 43.6, 30, 78);
+	Ride(45, 47.5, V(-30, 7, 5), V(-21, -6, 3), V(70, 0, 4), V(60, 0, 2), 70, 64, 1.5);
 	Post(47.5, 50, 48.95, V(0, -62, -10), V(0, 0, 4), 46, 38, 1.4);
 	// 3 Breakthrough
 	Ride(50, 53.125, V(-34, 9, 7), V(-26, -6, 5), V(80, 0, -2), V(60, 0, 2), 60, 64, 1.2);
@@ -81,7 +81,7 @@ void FMCDirector::Build()
 	// 4 Counterpoint
 	Orbit(80, 83.75, 150, 210, 200, 235, 34, 50, 56, 58);
 	Orbit(83.75, 88.75, 215, 260, -115, -62, 12, 22, 60, 60, V(-90, 0, 0));
-	Ride(88.75, 92.5, V(-120, 0, 6), V(-58, 0, 2), V(40, 0, 0), V(40, 0, 0), 84, 78, .5, 18);
+	Orbit(88.75, 92.5, 430, 300, 62, 24, 26, 14, 58, 54, V(-60, 0, 0));
 	Ride(92.5, 96.25, V(24, -17, 4), V(13, -20, -1.5), V(0, 0, 0), V(0, 0, 0), 42, 38, .3);
 	Ride(96.25, 100, V(-150, -120, 30), V(-60, -160, 60), V(380, 0, 30), V(300, 0, 40), 64, 64, .4);
 	Orbit(100, 104.375, 430, 520, 185, 215, 62, 74, 62, 60, V(-140, 0, 0));
@@ -95,7 +95,7 @@ void FMCDirector::Build()
 	Orbit(138.125, 145, 1050, 1500, -118, -72, 14, 24, 62, 62, V(-500, 0, 0));
 	Ride(145, 150, V(28, 17, 4), V(17, 23, 5.5), V(0, 0, 0), V(-2, 0, 0), 46, 44, .2);
 	// 6 Infinity
-	Ride(150, 155, V(-46, -15, 8), V(-34, 10, 6), V(200, 0, 14), V(200, 20, 10), 58, 62, .2);
+	Add(150, 155, .2, [=](double T, double W, double s) { const FMCPose H = S->HeroCalm(W); return Look(H.At(FMath::Lerp(V(-60, -20, 12), V(-34, 12, 6), s)), FMath::Lerp(H.At(V(40, 0, 0)), Inf, .04 + .10 * s), 66); });
 	Sculpt(155, 160, 2100, 1700, 214, 192, 6, 14, 52, 54);
 	Add(160, 164.375, .2, [=](double T, double W, double s) { const FMCPose H = S->HeroCalm(W); return Look(H.At(FMath::Lerp(V(-40, 26, 9), V(-26, 20, 4), s)), FMath::Lerp(H.At(V(30, 0, 0)), Inf, .10 + .25 * s), 64); });
 	Sculpt(164.375, 171.25, 1500, 1250, 250, 296, 52, 30, 60, 60);

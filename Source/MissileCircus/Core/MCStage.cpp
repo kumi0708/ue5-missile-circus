@@ -88,7 +88,7 @@ void AMCStage::PlaceTracks(double W, double PrevW, const FVector& Cam, const FMC
 		if (Shown >= Max) break;
 		const FMCTrack& K = Show->Tracks()[Id]; const FMCPose P = Show->TrackPose(K, W); const double D = FVector::Dist(P.P, Cam); Shown++;
 		if (bCraft && D < 2600 && K.Chapter < 5) { Now.Add(ToUE(P)); Prev.Add(ToUE(Show->TrackPose(K, FMath::Clamp(PrevW, K.T0, K.End())))); }
-		const FVector Tail = P.P - P.X() * 1.95; const float Fl = 1 + .18f * FMath::Sin(W * 63 + K.Phase * 9); const float Fade = Smooth(0, .15, W - K.T0) * (1 - Smooth(K.Dur - .25, K.Dur, W - K.T0));
+		const FVector Tail = P.P - P.X() * 1.95; const float Fl = 1 + .18f * FMath::Sin(W * 63 + K.Phase * 9); const float Fade = Smooth(0, .15, W - K.T0) * (1 - Smooth(K.Dur - .25, K.Dur, W - K.T0)) * (.06 + .94 * Smooth(12, 60, D));
 		Glow(Tail, Tail - P.X() * 5.5 * Fl, .30f, K.Light * 60 * Fade, 1); if (D < 6000) Glow(Tail, Tail, 1.5f, K.Light * 7.f * Fade, 2);
 	}
 	Counters.ShownTracks = Shown; while (Now.Num() % 64 || !Now.Num()) { Now.Add(Hidden); Prev.Add(Hidden); }
@@ -144,7 +144,9 @@ void AMCStage::Evaluate(double T, const FMCCamera& Cam, const FMCSettings& S, bo
 	Lit.Sort([](const FLit& A, const FLit& B) { return A.I > B.I; }); int32 Sh = 0;
 	for (int32 i = 0; i < 8; i++) if (i < Lit.Num()) { F.LightPos[i] = FVector4f(FVector3f(Lit[i].B->P), 0); const float K = float(Lit[i].I * 26000) * (S.bReduceFlash ? .4f : 1.f); F.LightColor[i] = FVector4f(K, K * .52f, K * .20f, 0); }
 	for (const FLit& X : Lit) if (Sh < 4 && X.B->Kind > 0 && X.Age < 1.1) { F.ShockPos[Sh] = FVector4f(FVector3f(X.B->P), float(10 + 300 * X.Age * (1 - .32 * X.Age))); F.ShockParam[Sh++] = FVector4f(float(FMath::Square(1 - X.Age / 1.1) * .8), 0, 0, 0); }
-	for (int32 i = 0; i < Lamps.Num(); i++) { const bool bOn = i < Lit.Num() && Lit[i].I > .003; Lamps[i]->SetVisibility(bOn); if (bOn) { Lamps[i]->SetWorldLocation(Lit[i].B->P * 100); Lamps[i]->SetAttenuationRadius(40000); Lamps[i]->SetLightColor(FLinearColor(1, .56f, .26f)); Lamps[i]->SetIntensityUnits(ELightUnits::Unitless); Lamps[i]->SetIntensity(Lit[i].I * 5.0e9f * (S.bReduceFlash ? .4f : 1.f)); } }
+	for (int32 i = 0; i < Lamps.Num(); i++) { const bool bOn = i < Lit.Num() && Lit[i].I > .003; Lamps[i]->SetVisibility(bOn); if (bOn) { Lamps[i]->SetWorldLocation(Lit[i].B->P * 100); Lamps[i]->SetAttenuationRadius(40000); Lamps[i]->SetLightColor(FLinearColor(1, .56f, .26f)); Lamps[i]->SetIntensityUnits(ELightUnits::Unitless); 
+		// Unitless is 1/625 candela. Cap what reaches the hero at about the strength of the sun, so a close burst colours the hull instead of erasing it.
+		const double Reach = FMath::Max(FVector::DistSquared(Lit[i].B->P, Show->Hero(W).P), 400.0), Cd = FMath::Min(Lit[i].I * 9.0e4, 11.0 * Reach / (1 + i)); Lamps[i]->SetIntensity(float(Cd * 625) * (S.bReduceFlash ? .4f : 1.f)); } }
 
 	// Sun, sky and camera
 	const FVector SunV = L.SunVector(); F.SunDirection = SunV; Sun->SetWorldRotation((-SunV).Rotation()); Sun->SetIntensity(L.SunLux); Sun->SetLightColor(L.SunTint); Sky->SetIntensity(1.15f); Sky->SetWorldLocation(Cam.P * 100);

@@ -64,9 +64,9 @@ float3 Shade(FLight l, float3 p, float alt, float dens, int steps)
 		s += b * ph * exp(-od * a); a *= 0.22f; b *= 0.58f; g *= 0.5f;
 	}
 	float powder = 1 - 0.65f * exp(-dens * 260);
-	float3 sun = lerp(l.sun0, l.sun1, hf) * s * 2.6f * lerp(powder, 1, saturate(l.cosA * 0.5f + 0.5f));
+	float3 sun = lerp(l.sun0, l.sun1, hf) * s * 3.1f * lerp(powder, 1, saturate(l.cosA * 0.5f + 0.5f));
 	float open = exp(-dens * 25) ;
-	float3 amb = lerp(l.side * 0.45f, l.up * 0.85f + l.side * 0.35f, sqrt(hf)) * lerp(0.6f, 1.0f, open);
+	float3 amb = lerp(l.side * 0.30f + l.up * 0.45f, l.up * 1.35f + l.side * 0.20f, sqrt(hf)) * lerp(0.5f, 1.0f, open);
 	return sun + amb;
 }
 

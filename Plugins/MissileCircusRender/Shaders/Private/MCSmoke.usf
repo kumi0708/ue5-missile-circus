@@ -135,7 +135,7 @@ void CullCS(uint3 id : SV_DispatchThreadID)
 		UNROLL for (int i = 0; i < 8; i++)
 		{
 			float3 lv = MC.LightPos[i].xyz - rel; float d2 = dot(lv, lv);
-			amb += MC.LightColor[i].rgb / (d2 + 25 + r * r) * exp(-sqrt(d2) * 0.004f);
+			amb += MC.LightColor[i].rgb * 0.30f / (d2 + 400 + r * r) * exp(-sqrt(d2) * 0.006f);
 		}
 		float2 uv = clip.xy / max(clip.w, 1) * float2(0.5f, -0.5f) + 0.5f;
 		d.Sun = sun; d.Amb = amb;
