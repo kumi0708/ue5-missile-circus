@@ -528,7 +528,19 @@ FScreenPassTexture FExtension::Lens(FRDGBuilder& G, const FSceneView& View, cons
 }
 } // namespace MC
 
-void FMCRenderer::Start(UWorld* World) { Stop(); MC::GExt = FSceneViewExtensions::NewExtension<MC::FExtension>(World); }
+void FMCRenderer::Start(UWorld* World)
+{
+	Stop(); MC::GExt = FSceneViewExtensions::NewExtension<MC::FExtension>(World);
+	// The engine-wide start-up precompile is off (see Config/Windows/WindowsEngine.ini). Only the compute pipelines this film uses are prepared, on worker threads.
+	ENQUEUE_RENDER_COMMAND(MCPrecache)([](FRHICommandListImmediate&)
+	{
+		auto Prepare = [](FRHIComputeShader* S) { if (S) { FPSOPrecacheRequestParams P; P.PrecachePriority = EPSOPrecachePriority::Highest; PipelineStateCache::PrecacheComputePipelineState(FComputePipelineStateInitializer(S), P); } };
+		FGlobalShaderMap* M = GetGlobalShaderMap(GMaxRHIFeatureLevel); using namespace MC;
+		Prepare(TShaderMapRef<FNoiseBaseCS>(M).GetComputeShader()); Prepare(TShaderMapRef<FNoiseDetailCS>(M).GetComputeShader()); Prepare(TShaderMapRef<FNoiseWeatherCS>(M).GetComputeShader());
+		Prepare(TShaderMapRef<FCloudMarchCS>(M).GetComputeShader()); Prepare(TShaderMapRef<FCloudTemporalCS>(M).GetComputeShader()); Prepare(TShaderMapRef<FCloudFroxelCS>(M).GetComputeShader());
+		Prepare(TShaderMapRef<FSmokeCullCS>(M).GetComputeShader()); Prepare(TShaderMapRef<FSmokeArgsCS>(M).GetComputeShader()); Prepare(TShaderMapRef<FSmokeScanCS>(M).GetComputeShader()); Prepare(TShaderMapRef<FSmokeScatterCS>(M).GetComputeShader());
+	});
+}
 void FMCRenderer::Stop()
 {
 	if (!MC::GExt) return;
