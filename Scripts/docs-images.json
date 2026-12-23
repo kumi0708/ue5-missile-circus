@@ -1,0 +1,527 @@
+[
+ {
+  "name": "hero",
+  "cols": 1,
+  "width": 1920,
+  "cells": [
+   {
+    "file": "free_follow.png",
+    "label": ""
+   }
+  ]
+ },
+ {
+  "name": "swarm",
+  "cols": 1,
+  "width": 1920,
+  "cells": [
+   {
+    "file": "x_046.png",
+    "label": ""
+   }
+  ]
+ },
+ {
+  "name": "corridor",
+  "cols": 1,
+  "width": 1920,
+  "cells": [
+   {
+    "file": "d_066.png",
+    "label": ""
+   }
+  ]
+ },
+ {
+  "name": "counterpoint",
+  "cols": 1,
+  "width": 1920,
+  "cells": [
+   {
+    "file": "d_088.png",
+    "label": ""
+   }
+  ]
+ },
+ {
+  "name": "fountain",
+  "cols": 1,
+  "width": 1920,
+  "cells": [
+   {
+    "file": "d_101.png",
+    "label": ""
+   }
+  ]
+ },
+ {
+  "name": "ascension",
+  "cols": 1,
+  "width": 1920,
+  "cells": [
+   {
+    "file": "d_122.png",
+    "label": ""
+   }
+  ]
+ },
+ {
+  "name": "infinity",
+  "cols": 1,
+  "width": 1920,
+  "cells": [
+   {
+    "file": "x_162.png",
+    "label": ""
+   }
+  ]
+ },
+ {
+  "name": "epilogue",
+  "cols": 1,
+  "width": 1920,
+  "cells": [
+   {
+    "file": "d_178.png",
+    "label": ""
+   }
+  ]
+ },
+ {
+  "name": "craft_close",
+  "cols": 1,
+  "width": 1920,
+  "cells": [
+   {
+    "file": "d_008.png",
+    "label": ""
+   }
+  ]
+ },
+ {
+  "name": "chapters",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "d_016.png",
+    "label": "Prelude  0:16"
+   },
+   {
+    "file": "d_042.png",
+    "label": "Swarm  0:42"
+   },
+   {
+    "file": "x_046.png",
+    "label": "Swarm  0:46"
+   },
+   {
+    "file": "d_066.png",
+    "label": "Breakthrough  1:06"
+   },
+   {
+    "file": "d_101.png",
+    "label": "Counterpoint  1:41"
+   },
+   {
+    "file": "d_122.png",
+    "label": "Ascension  2:02"
+   },
+   {
+    "file": "d_169.png",
+    "label": "Infinity  2:49"
+   },
+   {
+    "file": "d_178.png",
+    "label": "Epilogue  2:58"
+   }
+  ]
+ },
+ {
+  "name": "cel",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "d_042.png",
+    "label": "Cinematic 0:42"
+   },
+   {
+    "file": "cel_042.png",
+    "label": "Cel 0:42"
+   },
+   {
+    "file": "d_066.png",
+    "label": "Cinematic 1:06"
+   },
+   {
+    "file": "cel_066.png",
+    "label": "Cel 1:06"
+   },
+   {
+    "file": "d_016.png",
+    "label": "Cinematic 0:16"
+   },
+   {
+    "file": "cel_016.png",
+    "label": "Cel 0:16"
+   }
+  ]
+ },
+ {
+  "name": "craft_build",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "craft_wire.png",
+    "label": "Wireframe"
+   },
+   {
+    "file": "craft_normal.png",
+    "label": "Normals"
+   },
+   {
+    "file": "craft_base.png",
+    "label": "Base colour"
+   },
+   {
+    "file": "craft_quarter.png",
+    "label": "Beauty"
+   }
+  ]
+ },
+ {
+  "name": "craft_views",
+  "cols": 3,
+  "width": 640,
+  "cells": [
+   {
+    "file": "craft_front.png",
+    "label": "Front"
+   },
+   {
+    "file": "craft_side.png",
+    "label": "Side"
+   },
+   {
+    "file": "craft_back.png",
+    "label": "Back"
+   },
+   {
+    "file": "craft_top.png",
+    "label": "Top"
+   },
+   {
+    "file": "craft_bottom.png",
+    "label": "Bottom"
+   },
+   {
+    "file": "craft_quarter.png",
+    "label": "Quarter"
+   }
+  ]
+ },
+ {
+  "name": "crafts",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "actor_escort.png",
+    "label": "Escort"
+   },
+   {
+    "file": "actor_heavy.png",
+    "label": "Heavy"
+   }
+  ]
+ },
+ {
+  "name": "curves",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "curves.png",
+    "label": "Paths 1:41"
+   },
+   {
+    "file": "d_101.png",
+    "label": "Beauty 1:41"
+   }
+  ]
+ },
+ {
+  "name": "smoke_debug",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "d_066.png",
+    "label": "Beauty"
+   },
+   {
+    "file": "age.png",
+    "label": "Age"
+   },
+   {
+    "file": "category.png",
+    "label": "Category"
+   },
+   {
+    "file": "depth.png",
+    "label": "Scene depth"
+   }
+  ]
+ },
+ {
+  "name": "clouds",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "noise.png",
+    "label": "Density noise"
+   },
+   {
+    "file": "above_cloud.png",
+    "label": "Above"
+   },
+   {
+    "file": "below_cloud.png",
+    "label": "Below"
+   },
+   {
+    "file": "d_055.png",
+    "label": "With smoke"
+   }
+  ]
+ },
+ {
+  "name": "viewpoints",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "free_follow.png",
+    "label": "Follow 0:42"
+   },
+   {
+    "file": "free_orbit.png",
+    "label": "Orbit 1:06"
+   },
+   {
+    "file": "free_trail.png",
+    "label": "Trail 0:45"
+   },
+   {
+    "file": "in_smoke.png",
+    "label": "Inside the smoke 1:06"
+   }
+  ]
+ },
+ {
+  "name": "infinity_morph",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "d_157.png",
+    "label": "Vortex 2:37"
+   },
+   {
+    "file": "x_166.png",
+    "label": "Braided ring 2:46"
+   },
+   {
+    "file": "d_169.png",
+    "label": "Flower 2:49"
+   },
+   {
+    "file": "x_173.png",
+    "label": "Infinity 2:53"
+   }
+  ]
+ },
+ {
+  "name": "ui_title",
+  "cols": 1,
+  "width": 1920,
+  "cells": [
+   {
+    "file": "ui_title.png",
+    "label": ""
+   }
+  ]
+ },
+ {
+  "name": "ui_film",
+  "cols": 1,
+  "width": 1920,
+  "cells": [
+   {
+    "file": "ui_film.png",
+    "label": ""
+   }
+  ]
+ },
+ {
+  "name": "ui_explore",
+  "cols": 1,
+  "width": 1920,
+  "cells": [
+   {
+    "file": "ui_explore.png",
+    "label": ""
+   }
+  ]
+ },
+ {
+  "name": "ui_studio",
+  "cols": 1,
+  "width": 1920,
+  "cells": [
+   {
+    "file": "ui_studio.png",
+    "label": ""
+   }
+  ]
+ },
+ {
+  "name": "ui_panels",
+  "cols": 3,
+  "width": 960,
+  "cells": [
+   {
+    "file": "ui_menu.png",
+    "label": "Settings"
+   },
+   {
+    "file": "ui_about.png",
+    "label": "About"
+   },
+   {
+    "file": "ui_photo.png",
+    "label": "Photo mode"
+   }
+  ]
+ },
+ {
+  "name": "ui_sizes",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "ui_studio.png",
+    "label": "1280x720",
+    "dir": "Reports/Captures/ui_720"
+   },
+   {
+    "file": "ui_studio.png",
+    "label": "3840x2160",
+    "dir": "Reports/Captures/ui_2160"
+   }
+  ]
+ },
+ {
+  "name": "review_smoke",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "d_066.png",
+    "label": "Before (first build) 1:06",
+    "before": true
+   },
+   {
+    "file": "d_066.png",
+    "label": "After 1:06"
+   },
+   {
+    "file": "d_042.png",
+    "label": "Before 0:42",
+    "before": true
+   },
+   {
+    "file": "d_042.png",
+    "label": "After 0:42"
+   }
+  ]
+ },
+ {
+  "name": "review_climb",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "d_122.png",
+    "label": "Before 2:02",
+    "before": true
+   },
+   {
+    "file": "d_122.png",
+    "label": "After 2:02"
+   },
+   {
+    "file": "d_178.png",
+    "label": "Before 2:58",
+    "before": true
+   },
+   {
+    "file": "d_178.png",
+    "label": "After 2:58"
+   }
+  ]
+ },
+ {
+  "name": "review_light",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "d_077.png",
+    "label": "Before 1:17",
+    "dir": "Reports/Captures/r3"
+   },
+   {
+    "file": "d_077.png",
+    "label": "After 1:17"
+   },
+   {
+    "file": "x_046.png",
+    "label": "Before 0:46",
+    "dir": "Reports/Captures/r4"
+   },
+   {
+    "file": "x_046.png",
+    "label": "After 0:46"
+   }
+  ]
+ },
+ {
+  "name": "review_infinity",
+  "cols": 2,
+  "width": 960,
+  "cells": [
+   {
+    "file": "d_157.png",
+    "label": "Before 2:37",
+    "before": true
+   },
+   {
+    "file": "d_157.png",
+    "label": "After 2:37"
+   },
+   {
+    "file": "d_169.png",
+    "label": "Before 2:49",
+    "before": true
+   },
+   {
+    "file": "d_169.png",
+    "label": "After 2:49"
+   }
+  ]
+ }
+]

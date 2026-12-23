@@ -34,10 +34,10 @@ bool FMCSettings::Save() const
 FMCQuality FMCSettings::Preset(int32 Q)
 {
 	FMCQuality P;
-	if (Q == 0) { P.MaxPuffs = 20000; P.MaxAlive = 120000; P.SmokeScale = .40f; P.CloudScale = .35f; P.KeepFar = .10f; P.CloudSteps = 40; P.CloudLightSteps = 3; P.InfinityCurves = 300; P.InfinitySegments = 96; P.bCloudShadows = false; }
-	else if (Q == 1) { P.MaxPuffs = 60000; P.MaxAlive = 240000; P.SmokeScale = .50f; P.CloudScale = .45f; P.KeepFar = .20f; P.CloudSteps = 56; P.CloudLightSteps = 4; P.InfinityCurves = 560; P.InfinitySegments = 112; }
-	else if (Q == 2) { P.MaxPuffs = 150000; P.MaxAlive = 500000; P.SmokeScale = .65f; P.CloudScale = .60f; P.KeepFar = .35f; P.CloudSteps = 72; P.CloudLightSteps = 5; P.InfinityCurves = 900; P.InfinitySegments = 128; }
-	else { P.MaxPuffs = 300000; P.MaxAlive = 900000; P.SmokeScale = .85f; P.CloudScale = .80f; P.KeepFar = .60f; P.CloudSteps = 110; P.CloudLightSteps = 6; P.InfinityCurves = 1500; P.InfinitySegments = 160; }
+	if (Q == 0) { P.MaxPuffs = 20000; P.MaxAlive = 120000; P.SmokeScale = .40f; P.CloudScale = .35f; P.KeepFar = .10f; P.CloudSteps = 40; P.CloudLightSteps = 3; P.InfinityCurves = 300; P.InfinitySegments = 144; P.bCloudShadows = false; }
+	else if (Q == 1) { P.MaxPuffs = 60000; P.MaxAlive = 240000; P.SmokeScale = .50f; P.CloudScale = .45f; P.KeepFar = .20f; P.CloudSteps = 56; P.CloudLightSteps = 4; P.InfinityCurves = 560; P.InfinitySegments = 192; }
+	else if (Q == 2) { P.MaxPuffs = 150000; P.MaxAlive = 500000; P.SmokeScale = .65f; P.CloudScale = .60f; P.KeepFar = .35f; P.CloudSteps = 72; P.CloudLightSteps = 5; P.InfinityCurves = 900; P.InfinitySegments = 256; }
+	else { P.MaxPuffs = 300000; P.MaxAlive = 900000; P.SmokeScale = .85f; P.CloudScale = .80f; P.KeepFar = .60f; P.CloudSteps = 110; P.CloudLightSteps = 6; P.InfinityCurves = 1500; P.InfinitySegments = 320; }
 	return P;
 }
 float FMCSettings::Density(int32 Q) { static const float D[] = { .24f, .49f, 1.f, 1.88f }; return D[FMath::Clamp(Q, 0, 3)]; }
