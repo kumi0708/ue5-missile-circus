@@ -23,7 +23,22 @@ The app is not code-signed, so Windows SmartScreen may warn you the first time. 
 **Required**: Windows 10/11 64-bit and a GPU with Direct3D 12 (Shader Model 6).
 **Tested on**: Windows 11, GeForce RTX 2060 6 GB (laptop), Core i7-9750H, 16 GB of RAM. No other PC has been tested.
 
-<!-- PERF -->
+### Measured performance
+
+The Shipping build that is distributed, measured for 180 seconds on the PC above, without vertical sync or a frame limit.
+
+| Quality | Resolution | Average FPS | 1% low |
+|---|---|---:|---:|
+| Low | 1920×1080 | 173.7 | 123.5 |
+| Medium | 1920×1080 | 125.1 | 79.4 |
+| High (default) | 1920×1080 | 93.0–96.3 (3 runs) | 40.7–45.0 |
+| High | 2560×1440 | 59.1 | 27.3 |
+| Ultra | 1920×1080 | 47.1 | 16.0 |
+
+![Frame time per chapter](Docs/Images/performance.svg)
+
+The densest smoke, 0:20–0:50, is the slowest part and drops below 60 FPS at times. At Medium, 99% of frames finish within 11.4 ms.
+Conditions and raw data are in [Comparison](Docs/COMPARISON.md) (Japanese).
 
 ### Main controls
 
@@ -72,6 +87,9 @@ Cel is its own way of drawing, not a filter that reduces colours.
 | Explore | List of subjects, cameras, bookmarks |
 | Studio | Layer switches, rendering breakdown, frame-time graph |
 
+![Title screen](Docs/Images/ui_title.jpg)
+
+![Film mode](Docs/Images/ui_film.jpg)
 ![Explore mode](Docs/Images/ui_explore.jpg)
 ![Studio mode](Docs/Images/ui_studio.jpg)
 

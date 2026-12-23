@@ -13,6 +13,32 @@
 | 6 Infinity 軌跡の芸術 | 150–175 | 61–70 | 数百本の光の曲線が∞の彫刻になる | 星と残光 | 合唱とベル |
 | 7 Epilogue 静けさ | 175–180 | 71–72 | 光がほどけ、機体が離れる | 残光 | 最後の和音 |
 
+## 主なカット
+
+![0:08 主役機の接写](Images/craft_close.jpg)
+0:08 主役機の接写
+
+![0:46 軌跡の中心へ](Images/swarm.jpg)
+0:46 軌跡の中心へ
+
+![1:06 逆光の回廊](Images/corridor.jpg)
+1:06 逆光の回廊
+
+![1:28 編み目](Images/counterpoint.jpg)
+1:28 編み目
+
+![1:41 噴水のように開く煙](Images/fountain.jpg)
+1:41 噴水のように開く煙
+
+![2:02 上昇](Images/ascension.jpg)
+2:02 上昇
+
+![2:42 光の輪](Images/infinity.jpg)
+2:42 光の輪
+
+![2:58 残光](Images/epilogue.jpg)
+2:58 残光
+
 ## 時間の扱い
 
 音楽と章は「上映時刻」で進み、機体・軌跡・煙は「世界時刻」で進みます。両者は `FDemoClock::World()` で結ばれ、

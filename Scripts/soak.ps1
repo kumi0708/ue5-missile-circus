@@ -8,7 +8,7 @@ $null = $p.Handle; $t0 = Get-Date; $rows = @('minute,private_mb,working_mb,gpu_m
 while (-not $p.HasExited -and ((Get-Date) - $t0).TotalSeconds -lt $sec + 180) {
     Start-Sleep 30; $p.Refresh(); if ($p.HasExited) { break }
     $g = (nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv,noheader,nounits) -split ','
-    $rows += '{0:n1},{1:n0},{2:n0},{3},{4},{5}' -f ((Get-Date) - $t0).TotalMinutes, ($p.PrivateMemorySize64 / 1MB -as [int]), ($p.WorkingSet64 / 1MB -as [int]), $g[0].Trim(), $g[1].Trim(), $p.Responding -replace '(?<=\d),(?=\d{3}\b)', ''
+    $rows += '{0:n1},{1},{2},{3},{4},{5}' -f ((Get-Date) - $t0).TotalMinutes, ($p.PrivateMemorySize64 / 1MB -as [int]), ($p.WorkingSet64 / 1MB -as [int]), $g[0].Trim(), $g[1].Trim(), $p.Responding
 }
 if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; Write-Host 'Did not finish in time'; $code = 1 } else { $code = $p.ExitCode }
 [IO.File]::WriteAllLines((Join-Path $dir 'soak.csv'), $rows); Write-Host ("[soak] exit {0} after {1:n1} min, {2} samples" -f $code, ((Get-Date) - $t0).TotalMinutes, ($rows.Count - 1)); exit $code
