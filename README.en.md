@@ -15,10 +15,10 @@ Stop at any moment and look around inside it.
 
 ## Getting started
 
-1. Download `MissileCircus-v1.0.0-Win64.zip` from [Releases](https://github.com/kumi0708/ue5-missile-circus/releases) and extract it.
+1. Download `MissileCircus-v1.0.1-Win64.zip` from [Releases](https://github.com/kumi0708/ue5-missile-circus/releases) and extract it.
 2. Run `MissileCircus.exe` and press Play.
 
-In rare cases no picture appears right after launch (seen once in development, [cause unknown](Docs/IMPLEMENTATION_STATUS.md), Japanese). Close the app and start it again.
+The first launch takes longer while graphics are prepared. On the test PC a start-up picture appeared after 2 seconds and the film after about 20. Later launches are shorter.
 The app is not code-signed, so Windows SmartScreen may warn you the first time. The SHA256 of the ZIP is on the release page.
 
 **Required**: Windows 10/11 64-bit and a GPU with Direct3D 12 (Shader Model 6).

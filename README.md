@@ -15,10 +15,10 @@
 
 ## 遊び方
 
-1. [Releases](https://github.com/kumi0708/ue5-missile-circus/releases) から `MissileCircus-v1.0.0-Win64.zip` をダウンロードして展開します。
+1. [Releases](https://github.com/kumi0708/ue5-missile-circus/releases) から `MissileCircus-v1.0.1-Win64.zip` をダウンロードして展開します。
 2. `MissileCircus.exe` を起動し、「上映する」を押します。
 
-まれに、起動直後に画面が出ないことがあります（開発中に1回確認、[原因は未特定](Docs/IMPLEMENTATION_STATUS.md)）。その場合は、終了して起動し直してください。
+初回だけ、描画の準備に時間がかかります。確認環境では、待ち画面が2秒で出て、約20秒で映像が始まりました。2回目からは短くなります。
 コード署名をしていないため、初回にWindows SmartScreenの警告が出ることがあります。ZIPのSHA256は、Releaseのページに載せています。
 
 **必要な環境**: Windows 10/11 64bit、Direct3D 12（Shader Model 6）に対応したGPU。
