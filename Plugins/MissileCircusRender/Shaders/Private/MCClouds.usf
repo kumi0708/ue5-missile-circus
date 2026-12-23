@@ -1,0 +1,184 @@
+// Ray-marched cloud sea. The same march also fills a froxel volume, so smoke can be composited inside clouds at the right depth.
+#include "MCCommon.ush"
+
+float4x4 PrevRelToClip;
+float3 CameraDelta;
+float HistoryWeight;
+int MaxSteps;
+int LightSteps;
+float4 ViewRect;    // xy: scene-texture offset of the view, zw: size in pixels of the view
+float4 OutSize;     // xy: size, zw: inverse
+Texture2D SceneDepthTex;
+Texture2D HistoryColor;
+Texture2D HistoryDepth;
+Texture2D CurColor;
+Texture2D CurDepth;
+RWTexture2D<float4> OutColor;
+RWTexture2D<float> OutDepth;
+RWTexture3D<float4> OutFroxel;
+
+float3 RelDir(float2 uv)
+{
+	float4 h = mul(float4(uv * float2(2, -2) + float2(-1, 1), 0.5f, 1), View.ClipToTranslatedWorld);
+	return normalize(h.xyz / h.w - View.TranslatedWorldCameraOrigin);
+}
+
+// Entry and exit distance of the curved cloud shell along a camera ray, using the paraboloid approximation of the planet.
+float2 ShellCross(float3 d, float z)
+{
+	float a = dot(d.xy, d.xy) / (2 * EARTH_R), c = MC.CameraPos.z - z;
+	float disc = d.z * d.z - 4 * a * c;
+	if (disc < 0) return float2(-1, -1);
+	float s = sqrt(disc); float q = -0.5f * (d.z + (d.z >= 0 ? s : -s));
+	float t0 = abs(a) > 1e-14f ? q / a : 1e12f, t1 = abs(q) > 1e-9f ? c / q : 1e12f;
+	return float2(min(t0, t1), max(t0, t1));
+}
+bool Shell(float3 d, out float tn, out float tf)
+{
+	float alt = MC.CameraPos.z; tn = 0; tf = 0;
+	float2 lo = ShellCross(d, MC.CloudBase), hi = ShellCross(d, MC.CloudTop);
+	if (alt > MC.CloudTop) { if (hi.x <= 0) return false; tn = hi.x; tf = lo.x > 0 ? lo.x : hi.y; }
+	else if (alt < MC.CloudBase) { tn = lo.x > 0 ? lo.x : lo.y; tf = hi.x > 0 ? hi.x : hi.y; if (tn <= 0) return false; }
+	else { tn = 0; float a = lo.x > 0 ? lo.x : 1e12f, b = hi.x > 0 ? hi.x : (hi.y > 0 ? hi.y : 1e12f); tf = min(a, b); }
+	return tf > tn;
+}
+
+struct FLight { float3 up, side, sun0, sun1; float cosA; };
+FLight SetupLight(float3 d)
+{
+	FLight l; MCAmbient(l.up, l.side);
+	l.sun0 = MCSunIlluminance(MC.CloudBase); l.sun1 = MCSunIlluminance(MC.CloudTop); l.cosA = dot(d, MCSunDir());
+	return l;
+}
+
+// In-scattered luminance per unit extinction.
+float3 Shade(FLight l, float3 p, float alt, float dens, int steps)
+{
+	float hf = saturate((alt - MC.CloudBase) / (MC.CloudTop - MC.CloudBase));
+	float od = MCCloudSunDepth(p, alt, steps, steps > 3);
+	// Three octaves of attenuation stand in for multiple scattering.
+	float s = 0, a = 1, b = 1, g = 1;
+	UNROLL for (int i = 0; i < 3; i++)
+	{
+		float ph = lerp(HG(l.cosA, -0.15f * g), HG(l.cosA, 0.72f * g), 0.62f);
+		s += b * ph * exp(-od * a); a *= 0.22f; b *= 0.58f; g *= 0.5f;
+	}
+	float powder = 1 - 0.65f * exp(-dens * 260);
+	float3 sun = lerp(l.sun0, l.sun1, hf) * s * 2.6f * lerp(powder, 1, saturate(l.cosA * 0.5f + 0.5f));
+	float open = exp(-dens * 25) ;
+	float3 amb = lerp(l.side * 0.45f, l.up * 0.85f + l.side * 0.35f, sqrt(hf)) * lerp(0.6f, 1.0f, open);
+	return sun + amb;
+}
+
+[numthreads(8, 8, 1)]
+void MarchCS(uint3 id : SV_DispatchThreadID)
+{
+	if (any(id.xy >= uint2(OutSize.xy))) return;
+	float2 uv = (id.xy + 0.5f) * OutSize.zw;
+	float3 d = RelDir(uv);
+	// Furthest depth of the footprint keeps clouds visible around silhouettes; the composite repairs the edge.
+	int2 sp = int2(ViewRect.xy + uv * ViewRect.zw);
+	int2 lim = int2(ViewRect.xy + ViewRect.zw) - 1;
+	float dz = min(min(SceneDepthTex.Load(int3(min(sp, lim), 0)).r, SceneDepthTex.Load(int3(min(sp + int2(1, 0), lim), 0)).r),
+		min(SceneDepthTex.Load(int3(min(sp + int2(0, 1), lim), 0)).r, SceneDepthTex.Load(int3(min(sp + int2(1, 1), lim), 0)).r));
+	float3 fwd = View.ViewForward;
+	float tScene = dz <= 0 ? 1e9f : ConvertFromDeviceZ(dz) * 0.01f / max(dot(d, fwd), 1e-3f);
+
+	float3 L = 0; float T = 1, wd = 0, ws = 0, tn, tf;
+	if (MC.LayerClouds > 0 && Shell(d, tn, tf))
+	{
+		tf = min(min(tf, tScene), 140000);
+		FLight light = SetupLight(d);
+		float jitter = MCIGN(id.xy, MC.FrameIndex);
+		float t = tn, prevStep = 0; bool inside = false;
+		float grow = 3.6f / MaxSteps;
+		for (int i = 0; i < MaxSteps && t < tf && T > 0.012f; i++)
+		{
+			float dt = max(28.0f, t * grow);
+			float3 rel = d * (t + dt * jitter);
+			float alt = MCAltitude(rel);
+			float dens = MCCloudDensity(rel + MC.CameraPos, alt, true);
+			if (dens > 0)
+			{
+				dt = min(dt, max(tf - t, 1.0f));
+				float a = 1 - exp(-dens * dt);
+				float3 s = Shade(light, rel + MC.CameraPos, alt, dens, LightSteps);
+				L += T * a * s; wd += T * a * (t + dt * jitter); ws += T * a; T *= 1 - a;
+			}
+			t += dt;
+		}
+	}
+	float depth = ws > 0 ? wd / ws : 1e6f;
+	if (ws > 0)
+	{
+		float4 ap = MCAerial(d * depth);
+		L = L * ap.a + ap.rgb * (1 - T);
+	}
+	if (T < 0.012f) T = 0;
+	OutColor[id.xy] = float4(L, T);
+	OutDepth[id.xy] = depth;
+}
+
+[numthreads(8, 8, 1)]
+void TemporalCS(uint3 id : SV_DispatchThreadID)
+{
+	if (any(id.xy >= uint2(OutSize.xy))) return;
+	int2 p = id.xy; int2 lim = int2(OutSize.xy) - 1;
+	float4 c = CurColor.Load(int3(p, 0)), m1 = 0, m2 = 0; float depth = 0, w = 0, nd = 1e6f;
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
+	{
+		int3 q = int3(clamp(p + int2(x, y), 0, lim), 0);
+		float4 s = CurColor.Load(q); float l = CurDepth.Load(q).r;
+		s.rgb /= 1 + Luminance(s.rgb);
+		m1 += s; m2 += s * s; nd = min(nd, l);
+	}
+	m1 /= 9; m2 = sqrt(max(0, m2 / 9 - m1 * m1));
+	float cd = CurDepth.Load(int3(p, 0)).r;
+	float2 uv = (p + 0.5f) * OutSize.zw;
+	float use = min(cd, nd < 9e5f ? max(nd, 1) : 2e5f);
+	float3 rel = RelDir(uv) * use + CameraDelta;
+	float4 h = mul(float4(rel * 100, 1), PrevRelToClip);
+	float2 puv = h.xy / h.w * float2(0.5f, -0.5f) + 0.5f;
+	float4 cur = float4(c.rgb / (1 + Luminance(c.rgb)), c.a);
+	float a = HistoryWeight; float outD = cd;
+	if (h.w <= 0 || any(puv < 0) || any(puv > 1)) a = 0;
+	if (a > 0)
+	{
+		float4 hist = HistoryColor.SampleLevel(MCClamp, puv, 0);
+		hist.rgb /= 1 + Luminance(hist.rgb);
+		hist = clamp(hist, m1 - m2 * 1.35f - 0.002f, m1 + m2 * 1.35f + 0.002f);
+		cur = lerp(cur, hist, a);
+		float hd = HistoryDepth.SampleLevel(MCClamp, puv, 0).r;
+		if (hd < 9e5f && cd < 9e5f) outD = lerp(cd, hd, a);
+	}
+	cur.rgb /= max(1 - Luminance(cur.rgb), 1e-3f);
+	OutColor[p] = -min(-max(cur, 0), 0);
+	OutDepth[p] = outD;
+}
+
+// Cumulative cloud light and transmittance at exponential depth slices.
+[numthreads(4, 4, 1)]
+void FroxelCS(uint3 id : SV_DispatchThreadID)
+{
+	uint3 sz; OutFroxel.GetDimensions(sz.x, sz.y, sz.z);
+	if (any(id.xy >= sz.xy)) return;
+	float3 d = RelDir((id.xy + 0.5f) / sz.xy);
+	FLight light = SetupLight(d);
+	float3 L = 0; float T = 1, t0 = 0;
+	float jitter = MCIGN(id.xy, MC.FrameIndex);
+	for (uint z = 0; z < sz.z; z++)
+	{
+		float t1 = FROXEL_NEAR * pow(FROXEL_FAR / FROXEL_NEAR, (z + 0.5f) / sz.z);
+		float dt = (t1 - t0) * 0.5f;
+		if (MC.LayerClouds > 0 && T > 0.01f)
+		UNROLL for (int k = 0; k < 2; k++)
+		{
+			float3 rel = d * (t0 + dt * (k + jitter));
+			float alt = MCAltitude(rel);
+			float dens = MCCloudDensity(rel + MC.CameraPos, alt, true);
+			if (dens > 0) { float a = 1 - exp(-dens * dt); L += T * a * Shade(light, rel + MC.CameraPos, alt, dens, 3); T *= 1 - a; }
+		}
+		OutFroxel[uint3(id.xy, z)] = float4(L, T);
+		t0 = t1;
+	}
+}

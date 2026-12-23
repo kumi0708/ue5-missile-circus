@@ -1,0 +1,120 @@
+// Shared by every MISSILE CIRCUS pass.
+// Unit convention: metres, camera-relative ("Rel"). Absolute = Rel + MC.CameraPos. Altitude includes planet curvature.
+#pragma once
+#include "/Engine/Private/Common.ush"
+#include "/Engine/Private/SkyAtmosphereCommon.ush"
+
+#define FROXEL_NEAR 12.0f
+#define FROXEL_FAR 60000.0f
+
+Texture3D MCNoiseTex;
+Texture3D MCDetailTex;
+Texture2D MCWeatherTex;
+SamplerState MCWrap;
+SamplerState MCClamp;
+
+#define EARTH_R 6360000.0f
+
+float MCHash(uint n) { n = (n << 13U) ^ n; n = n * (n * n * 15731U + 789221U) + 1376312589U; return float(n & 0x7fffffffU) / 2147483648.0f; }
+float MCRemap(float v, float a, float b, float c, float d) { return c + saturate((v - a) / (b - a)) * (d - c); }
+float MCIGN(float2 p, uint frame) { p += float(frame & 63u) * 5.588238f; return frac(52.9829189f * frac(dot(p, float2(0.06711056f, 0.00583715f)))); }
+float HG(float c, float g) { float g2 = g * g; return (1 - g2) / (4 * PI * pow(max(1 + g2 - 2 * g * c, 1e-4f), 1.5f)); }
+
+float3 MCSunDir() { return View.AtmosphereLightDirection[0].xyz; }
+float MCAltitude(float3 rel) { return MC.CameraPos.z + rel.z + dot(rel.xy, rel.xy) / (2 * EARTH_R); }
+
+// Sun illuminance after the atmosphere, for a camera-relative point. Not pre-exposed.
+float3 MCSunIlluminance(float altitude)
+{
+	float r = View.SkyAtmosphereBottomRadiusKm + max(altitude, 1.0f) * 0.001f;
+	return View.AtmosphereLightIlluminanceOuterSpace[0].rgb * GetAtmosphereTransmittance(float3(0, 0, r), MCSunDir(),
+		View.SkyAtmosphereBottomRadiusKm, View.SkyAtmosphereTopRadiusKm, View.TransmittanceLutTexture, View.TransmittanceLutTextureSampler);
+}
+
+// Sky luminance in a direction, from the engine's sky-view LUT. Not pre-exposed.
+float3 MCSky(float3 dir)
+{
+	float h = View.SkyPlanetTranslatedWorldCenterAndViewHeight.w;
+	float3 d = mul(GetSkyViewLutReferential(View.SkyViewLutReferential), dir);
+	float horizon = -sqrt(max(0, 1 - Square(View.SkyAtmosphereBottomRadiusKm / h)));
+	float2 uv;
+	SkyViewLutParamsToUv(d.z < horizon, d.z, d, h, View.SkyAtmosphereBottomRadiusKm, View.SkyViewLutSizeAndInvSize, uv);
+	return View.SkyViewLutTexture.SampleLevel(View.SkyViewLutTextureSampler, uv, 0).rgb * View.OneOverPreExposure * View.SkyAtmosphereSkyLuminanceFactor.rgb;
+}
+
+// Average light arriving from above and from the horizon band; cheap enough to evaluate per pixel or per puff.
+void MCAmbient(out float3 up, out float3 side)
+{
+	float3 s = MCSunDir();
+	float2 h = normalize(s.xy + 1e-4f);
+	up = MCSky(normalize(float3(h * 0.4f, 0.9f))) * 0.6f + MCSky(normalize(float3(-h * 0.7f, 0.7f))) * 0.4f;
+	side = (MCSky(normalize(float3(h.y, -h.x, 0.12f))) + MCSky(normalize(float3(-h.y, h.x, 0.12f))) + MCSky(normalize(float3(-h, 0.12f)))) / 3;
+}
+
+// rgb = in-scattered luminance (not pre-exposed), a = transmittance.
+float4 MCAerial(float3 rel)
+{
+	float4 ndc = mul(float4(rel * 100, 1), View.TranslatedWorldToClip);
+	float4 ap = GetAerialPerspectiveLuminanceTransmittance(false, View.SkyAtmosphereCameraAerialPerspectiveVolumeSizeAndInvSize, ndc, rel * 0.001f,
+		View.CameraAerialPerspectiveVolume, View.CameraAerialPerspectiveVolumeSampler,
+		View.SkyAtmosphereCameraAerialPerspectiveVolumeDepthResolutionInv, View.SkyAtmosphereCameraAerialPerspectiveVolumeDepthResolution,
+		View.SkyAtmosphereAerialPerspectiveStartDepthKm, View.SkyAtmosphereCameraAerialPerspectiveVolumeDepthSliceLengthKm,
+		View.SkyAtmosphereCameraAerialPerspectiveVolumeDepthSliceLengthKmInv, View.OneOverPreExposure, 100000.0f);
+	return ap;
+}
+
+// ---- Procedural cloud field -------------------------------------------------------------------------------------
+// One density function is shared by the cloud march, the froxel volume, smoke shadowing and the sea.
+float4 MCWeather(float2 xy)
+{
+	xy += MC.CloudWind.xy; float4 w = MCWeatherTex.SampleLevel(MCWrap, xy / 38000.0f, 0);
+	// A second, rotated and much larger layer hides the repeat when the whole deck is seen from above.
+	float2 big = MCWeatherTex.SampleLevel(MCWrap, float2(xy.x * 0.8f - xy.y * 0.6f, xy.x * 0.6f + xy.y * 0.8f) / 171000.0f + 0.37f, 0).rg;
+	w.r += (big.r - 0.5f) * 0.55f; w.g = saturate(w.g + (big.g - 0.5f) * 0.5f); return w;
+}
+
+float MCCloudDensity(float3 p, float alt, bool detail)
+{
+	float hf = (alt - MC.CloudBase) / (MC.CloudTop - MC.CloudBase);
+	if (hf <= 0 || hf >= 1) return 0;
+	float4 w = MCWeather(p.xy);
+	float cover = w.r + MC.CloudCover;
+	float height = lerp(0.24f, 0.62f, w.g);
+	UNROLL for (int i = 0; i < 4; i++)
+	{
+		float g = exp(-dot(p.xy - MC.Towers[i].xy, p.xy - MC.Towers[i].xy) / max(1, MC.Towers[i].z * MC.Towers[i].z));
+		cover += g * MC.Towers[i].w; height = lerp(height, 1.0f, saturate(g * 1.6f) * saturate(MC.Towers[i].w * 3));
+	}
+	cover = saturate(cover + 0.10f * (1 - smoothstep(0.10f, 0.30f, hf)));     // a lower deck ties the cumulus into one sea
+	float profile = saturate(hf / 0.05f) * (1 - smoothstep(height * 0.35f, height, hf));
+	if (cover * profile <= 0.01f) return 0;
+	float3 q = p + MC.CloudWind.xyz;
+	float4 n = MCNoiseTex.SampleLevel(MCWrap, q / 5200.0f, 0);
+	float fbm = n.g * 0.625f + n.b * 0.25f + n.a * 0.125f;
+	float shape = saturate(MCRemap(n.r, fbm * 0.55f - 0.1f, 1, 0, 1));
+	float d = saturate((shape * profile - (1 - cover)) / max(cover, 0.05f));
+	if (detail && d > 0)
+	{
+		float3 dn = MCDetailTex.SampleLevel(MCWrap, q / 640.0f, 0).rgb;
+		float df = dn.r * 0.55f + dn.g * 0.3f + dn.b * 0.15f;
+		float e = lerp(1 - df, df, saturate(hf * 7));
+		d = saturate((d - e * 0.40f) / (1 - e * 0.40f));
+		float3 dn2 = MCDetailTex.SampleLevel(MCWrap, q / 137.0f, 0).rgb;
+		d = saturate(d - dn2.g * 0.20f * (1 - d));
+	}
+	return d * lerp(0.55f, 1.15f, hf) * MC.CloudDensity;
+}
+
+// Optical depth from a point towards the sun.
+float MCCloudSunDepth(float3 p, float alt, int steps, bool detail)
+{
+	float3 s = MCSunDir();
+	float od = 0, t = 0, dt = 45;
+	for (int i = 0; i < steps; i++)
+	{
+		float3 q = p + s * (t + dt * 0.5f);
+		od += MCCloudDensity(q, alt + s.z * (t + dt * 0.5f), detail && i < 2) * dt;
+		t += dt; dt *= 2.1f;
+	}
+	return od;
+}

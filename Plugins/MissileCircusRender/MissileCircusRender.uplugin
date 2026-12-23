@@ -1,0 +1,12 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "Missile Circus Render",
+	"Description": "RDG volumetric clouds, GPU smoke, light trails and cel compositing for MISSILE CIRCUS.",
+	"Category": "Rendering",
+	"CanContainContent": false,
+	"Modules": [
+		{ "Name": "MissileCircusRender", "Type": "Runtime", "LoadingPhase": "PostConfigInit" }
+	]
+}

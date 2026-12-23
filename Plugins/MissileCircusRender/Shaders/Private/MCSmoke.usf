@@ -1,0 +1,347 @@
+// GPU smoke. Every puff of the whole film lives in one static buffer sorted by birth time; a frame evaluates only the
+// window that can be alive at the demo time. Nothing is integrated, so seeking and reverse playback are exact.
+#include "MCCommon.ush"
+
+#define SORT_BINS 8192
+#define SORT_NEAR 1.0f
+#define SORT_FAR 60000.0f
+
+struct FPuff { float3 P; float Birth; uint VelXY; uint VelZLife; uint SizeGrow; uint Misc; };          // 32 bytes
+struct FPuffDraw { float3 P; float R; float3 Sun; float Opacity; float3 Amb; float Heat; uint Seed; uint Style; float Age01; float Stretch; }; // 64 bytes
+
+uint First;
+uint Count;
+uint MaxDraw;
+float KeepFar;          // LOD: fraction of puffs kept at the far end
+float4 ViewSize;        // smoke buffer size, inverse
+float4 ViewRect;
+float3 CamRight;
+float3 CamUp;
+StructuredBuffer<FPuff> Puffs;
+StructuredBuffer<FPuffDraw> Draws;
+RWStructuredBuffer<FPuffDraw> OutDraws;
+RWStructuredBuffer<uint> OutKeys;
+StructuredBuffer<uint> Keys;
+RWStructuredBuffer<uint> Bins;
+RWStructuredBuffer<uint> Sorted;
+StructuredBuffer<uint> SortedIn;
+RWBuffer<uint> Args;        // 0-3 draw, 4-7 shadow draw, 8-10 dispatch, 12 alive, 13 drawn, 14 dropped
+Texture3D CloudFroxel;
+Texture2D ShadowA;
+Texture2D ShadowB;
+Texture2D SceneDepthTex;
+
+// Trail puffs are capsules along the flight direction, so neighbours merge into one continuous plume.
+float3 PuffAxis(uint code) { float2 e = float2(code & 255u, (code >> 8) & 255u) / 127.5f - 1; float3 v = float3(e, 1 - abs(e.x) - abs(e.y)); if (v.z < 0) v.xy = (1 - abs(v.yx)) * select(v.xy >= 0, float2(1, 1), float2(-1, -1)); return normalize(v); }
+// World-anchored noise whose frequency follows the puff size in whole octaves, blended so growth never pops.
+float4 PlumeNoise(float3 p, float size)
+{
+	float l = log2(max(size, 0.05f)); float b = floor(l), f = smoothstep(0.0f, 1.0f, l - b);
+	return lerp(MCDetailTex.SampleLevel(MCWrap, p * exp2(-b), 0), MCDetailTex.SampleLevel(MCWrap, p * exp2(-b - 1), 0), f);
+}
+float2 UnpackH(uint v) { return float2(f16tof32(v & 0xffff), f16tof32(v >> 16)); }
+
+// Extinction, albedo and behaviour of each smoke style. Index = style id used by the choreography.
+// 0 white trail, 1 warm trail, 2 cool trail, 3 fireball, 4 black smoke, 5 thin vapour, 6 grey burst, 7 amber trail
+static const float3 Albedo[8] = { float3(.93,.94,.96), float3(.94,.88,.80), float3(.80,.88,.98), float3(.36,.31,.28), float3(.13,.12,.12), float3(.95,.97,1), float3(.62,.60,.59), float3(.96,.80,.58) };
+
+float3 Blackbody(float t) { t = saturate(t); return float3(1, 0.30f, 0.045f) * smoothstep(0.02f, 0.5f, t) + float3(0.5f, 0.75f, 0.42f) * smoothstep(0.62f, 1.05f, t); }
+
+float4 SampleFroxel(float2 uv, float dist)
+{
+	float w = log(max(dist, FROXEL_NEAR) / FROXEL_NEAR) / log(FROXEL_FAR / FROXEL_NEAR);
+	float4 c = CloudFroxel.SampleLevel(MCClamp, float3(uv, w), 0);
+	return lerp(float4(0, 0, 0, 1), c, saturate(dist / FROXEL_NEAR));
+}
+
+float SmokeShadow(float3 rel)
+{
+	float3 q = float3(dot(rel - MC.ShadowCenter, MC.ShadowX) / MC.ShadowExtent, dot(rel - MC.ShadowCenter, MC.ShadowY) / MC.ShadowExtent, dot(rel - MC.ShadowCenter, -MCSunDir()) / MC.ShadowDepth);
+	if (any(abs(q.xy) > 0.98f)) return 1;
+	float2 uv = q.xy * float2(0.5f, -0.5f) + 0.5f;
+	float s = saturate(q.z * 0.5f + 0.5f) * 8;
+	float4 a = ShadowA.SampleLevel(MCClamp, uv, 0), b = ShadowB.SampleLevel(MCClamp, uv, 0);
+	float v[9] = { 0, a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w };
+	uint i = min(uint(s), 7u);
+	float od = lerp(v[i], v[i + 1], s - i);
+	float edge = saturate((0.98f - max(abs(q.x), abs(q.y))) * 8);
+	return lerp(1, exp(-od * 0.85f), edge);
+}
+
+[numthreads(64, 1, 1)]
+void CullCS(uint3 id : SV_DispatchThreadID)
+{
+	if (id.x >= Count) return;
+	uint index = First + id.x;
+	FPuff f = Puffs[index];
+	float2 zl = UnpackH(f.VelZLife);
+	float age = MC.Time - f.Birth, life = zl.y;
+	if (age < 0 || age >= life) return;
+	uint dummy; InterlockedAdd(Args[12], 1, dummy);
+
+	uint style = f.Misc & 7u; float opacity = ((f.Misc >> 3) & 0xffu) / 255.0f; uint group = (f.Misc >> 11) & 7u; float rnd = MCHash(index * 7u + 13u);
+	float2 sg = UnpackH(f.SizeGrow);
+	float a01 = age / life;
+	bool fire = style == 3;
+	float drag = fire ? 3.2f : 1.6f;
+	float3 vel = float3(UnpackH(f.VelXY), zl.x);
+	float3 world = f.P + vel * (1 - exp(-drag * age)) / drag;
+	world.z += (style == 4 || fire) ? 2.2f * age : 0;
+	float r = sg.x + sg.y * (1 - exp(-1.1f * age)) + sg.y * 0.16f * age;
+
+	// Coherent turbulence: neighbours drift together, so trails curl instead of dissolving into dots.
+	float3 rel = world - MC.CameraPos;
+	float dist = length(rel);
+	float curl = min(age, 5) * (fire ? 0.6f : 1.0f);
+	float3 q = f.P / 210.0f + float3(0, 0, MC.Time * 0.006f);
+	float3 turb = float3(MCDetailTex.SampleLevel(MCWrap, q, 0).a, MCDetailTex.SampleLevel(MCWrap, q + 0.37f, 0).a, MCDetailTex.SampleLevel(MCWrap, q + 0.71f, 0).a) - 0.5f;
+	float3 q2 = f.P / 52.0f;
+	float3 turb2 = float3(MCDetailTex.SampleLevel(MCWrap, q2, 0).a, MCDetailTex.SampleLevel(MCWrap, q2 + 0.37f, 0).a, MCDetailTex.SampleLevel(MCWrap, q2 + 0.71f, 0).a) - 0.5f;
+	rel += turb * curl * 9.0f + turb2 * curl * 2.6f + (float3(MCHash(index * 3u), MCHash(index * 3u + 1u), MCHash(index * 3u + 2u)) - 0.5f) * r * ((f.Misc >> 30) ? 0.10f : 0.35f);
+
+	float fadeIn = saturate(age / (fire ? 0.03f : 0.07f));
+	float o = opacity * fadeIn * pow(1 - a01, fire ? 0.8f : 1.35f);
+	float heat = fire ? exp(-age * 2.1f) * (0.75f + 0.5f * rnd) : exp(-age * 9.0f) * 0.5f * (style != 5);
+
+	// Distance LOD drops puffs by a stable per-puff rank and widens the survivors, so nothing pops.
+	float keep = lerp(1, KeepFar, saturate(log2(max(dist, 300) / 300) / 5));
+	float rank = MCHash(index * 11u + 5u);
+	float kept = saturate((keep - rank) / 0.08f + 1);
+	if (kept <= 0) return;
+	r *= lerp(1, 1 / sqrt(keep), (f.Misc >> 30) ? 0.25f : 0.75f); o *= kept;
+	if (o < 0.004f) return;
+
+	float alt = MCAltitude(rel);
+
+	FPuffDraw d;
+	d.P = rel; d.R = r; d.Opacity = o; d.Heat = heat; d.Seed = index; d.Style = style | (group << 4) | (((f.Misc >> 14) & 0xffffu) << 8); d.Age01 = a01;
+	static const float Half[4] = { 0, 3.6f, 9.0f, 15.0f }; d.Stretch = Half[f.Misc >> 30] / keep;
+
+	// Shadow list: everything inside the light box, before the camera frustum test.
+	float3 sq = rel - MC.ShadowCenter;
+	bool inShadow = abs(dot(sq, MC.ShadowX)) < MC.ShadowExtent + r && abs(dot(sq, MC.ShadowY)) < MC.ShadowExtent + r;
+	float4 clip = mul(float4(rel * 100, 1), View.TranslatedWorldToClip);
+	float zc = clip.w * 0.01f;
+	float2 pr = r * float2(View.ViewToClip[0][0], View.ViewToClip[1][1]) * 100;
+	bool visible = zc > -r && all(abs(clip.xy) < max(clip.w, 0) + pr) && dist < SORT_FAR;
+	if (!visible && !inShadow) return;
+
+	if (visible)
+	{
+		float3 sun = MCSunIlluminance(alt);
+		if (MC.CloudShadows > 0) sun *= exp(-MCCloudSunDepth(rel + MC.CameraPos, alt, 3, false) * 0.8f);
+		float3 up, side; MCAmbient(up, side);
+		float3 amb = up * 0.6f + side * 0.55f;
+		UNROLL for (int i = 0; i < 8; i++)
+		{
+			float3 lv = MC.LightPos[i].xyz - rel; float d2 = dot(lv, lv);
+			amb += MC.LightColor[i].rgb / (d2 + 25 + r * r) * exp(-sqrt(d2) * 0.004f);
+		}
+		float2 uv = clip.xy / max(clip.w, 1) * float2(0.5f, -0.5f) + 0.5f;
+		d.Sun = sun; d.Amb = amb;
+		d.Opacity *= saturate(SampleFroxel(uv, dist).a * 1.02f - 0.01f) > 0 ? 1 : 0;
+	}
+	else { d.Sun = 0; d.Amb = 0; }
+
+	uint slot; InterlockedAdd(Args[13], 1, slot);
+	if (slot >= MaxDraw) { InterlockedAdd(Args[14], 1, dummy); return; }
+	OutDraws[slot] = d;
+	uint bin = SORT_BINS - 1 - uint(saturate(log(max(zc, SORT_NEAR) / SORT_NEAR) / log(SORT_FAR / SORT_NEAR)) * (SORT_BINS - 1));
+	uint key = visible && d.Opacity > 0 ? bin : 0xffffffffu;
+	OutKeys[slot] = key;
+	if (key != 0xffffffffu) InterlockedAdd(Bins[bin], 1, dummy);
+}
+
+[numthreads(1, 1, 1)]
+void ArgsCS()
+{
+	uint n = min(Args[13], MaxDraw);
+	Args[8] = (n + 63) / 64; Args[9] = 1; Args[10] = 1;
+	Args[0] = 6; Args[1] = 0; Args[2] = 0; Args[3] = 0;
+	Args[4] = 6; Args[5] = n; Args[6] = 0; Args[7] = 0;
+}
+
+// Exclusive prefix sum over the depth histogram: 1024 threads, eight bins each.
+groupshared uint GS[1024];
+[numthreads(1024, 1, 1)]
+void ScanCS(uint i : SV_GroupIndex)
+{
+	uint v[8], s = 0; uint k;
+	for (k = 0; k < 8; k++) { v[k] = Bins[i * 8 + k]; s += v[k]; }
+	GS[i] = s;
+	GroupMemoryBarrierWithGroupSync();
+	UNROLL for (uint l = 0; l < 10; l++)
+	{
+		uint add = 0;
+		if ((i >> l) & 1) add = GS[((i >> l) << l) - 1];
+		GroupMemoryBarrierWithGroupSync();
+		GS[i] += add;
+		GroupMemoryBarrierWithGroupSync();
+	}
+	uint run = GS[i] - s;
+	for (k = 0; k < 8; k++) { Bins[i * 8 + k] = run; run += v[k]; }
+	if (i == 1023) Args[1] = run;
+}
+
+[numthreads(64, 1, 1)]
+void ScatterCS(uint3 id : SV_DispatchThreadID)
+{
+	if (id.x >= min(Args[13], MaxDraw)) return;
+	uint k = Keys[id.x];
+	if (k == 0xffffffffu) return;
+	uint slot; InterlockedAdd(Bins[k], 1, slot);
+	Sorted[slot] = id.x;
+}
+
+static const float2 Quad[6] = { float2(-1,-1), float2(1,-1), float2(-1,1), float2(-1,1), float2(1,-1), float2(1,1) };
+
+// ---- Light-space opacity: eight cumulative slices along the sun direction ------------------------------------------
+struct FShadowVS { float4 Pos : SV_POSITION; float2 UV : TEXCOORD0; nointerpolation float2 OZ : TEXCOORD1; };
+void ShadowVS(uint vid : SV_VertexID, uint iid : SV_InstanceID, out FShadowVS o)
+{
+	FPuffDraw d = Draws[iid]; float2 c = Quad[vid];
+	float3 rel = d.P - MC.ShadowCenter;
+	float2 p = float2(dot(rel, MC.ShadowX), dot(rel, MC.ShadowY));
+	float r = max(d.R, MC.ShadowExtent / 512);
+	o.Pos = float4((p + c * r) / MC.ShadowExtent, 0.5f, 1);
+	o.UV = c;
+	o.OZ = float2(d.Opacity * Square(d.R / r) * (((d.Style & 7) == 3) ? 0.4f : 1.0f), saturate(dot(rel, -MCSunDir()) / MC.ShadowDepth * 0.5f + 0.5f) * 8);
+	if (d.Opacity <= 0) o.Pos = float4(0, 0, -1, 1);
+}
+void ShadowPS(FShadowVS i, out float4 A : SV_Target0, out float4 B : SV_Target1)
+{
+	float od = saturate(1 - dot(i.UV, i.UV)) * i.OZ.x * 1.4f;
+	clip(od - 0.001f);
+	A = od * saturate(float4(1, 2, 3, 4) - i.OZ.y);
+	B = od * saturate(float4(5, 6, 7, 8) - i.OZ.y);
+}
+
+// ---- Camera pass ---------------------------------------------------------------------------------------------------
+struct FSmokeVS
+{
+	float4 Pos : SV_POSITION; float2 UV : TEXCOORD0; nointerpolation uint Id : TEXCOORD1; float3 Rel : TEXCOORD2;
+	nointerpolation float4 Cloud : TEXCOORD3; nointerpolation float4 Aerial : TEXCOORD4; float Shadow : TEXCOORD5;
+	nointerpolation float3 U : TEXCOORD6; nointerpolation float H : TEXCOORD7;
+};
+void SmokeVS(uint vid : SV_VertexID, uint iid : SV_InstanceID, out FSmokeVS o)
+{
+	uint id = SortedIn[iid]; FPuffDraw d = Draws[id]; float2 c = Quad[vid];
+	float3 V = normalize(d.P), A = PuffAxis(d.Style >> 8);
+	float3 a2 = A - V * dot(A, V); float al = length(a2); bool cap = d.Stretch > 0 && al > 0.02f;
+	float3 U = cap ? a2 / al : CamRight, W = cap ? cross(V, U) : CamUp; float h = cap ? d.Stretch * al / d.R : 0;
+	c *= 1.12f; c.x += sign(c.x) * h;
+	float3 rel = d.P + (U * c.x + W * c.y) * d.R; o.U = cap ? U : 0; o.H = h;
+	o.Pos = mul(float4(rel * 100, 1), View.TranslatedWorldToClip);
+	o.Pos.z = o.Pos.w * 0.5f;       // depth is tested in the pixel shader against the scene
+	o.UV = c; o.Id = id; o.Rel = rel;
+	float4 cc = mul(float4(d.P * 100, 1), View.TranslatedWorldToClip);
+	float2 uv = cc.xy / max(cc.w, 1) * float2(0.5f, -0.5f) + 0.5f;
+	o.Cloud = SampleFroxel(uv, length(d.P));
+	o.Aerial = MCAerial(d.P);
+	o.Shadow = SmokeShadow(lerp(d.P, rel, 0.7f));
+}
+
+float SceneDist(float2 pix)
+{
+	float2 uv = pix * ViewSize.zw;
+	float dz = SceneDepthTex.Load(int3(ViewRect.xy + uv * ViewRect.zw, 0)).r;
+	return dz <= 0 ? 1e8f : ConvertFromDeviceZ(dz) * 0.01f;
+}
+
+float3 CategoryColor(uint g)
+{
+	static const float3 C[8] = { float3(.95,.95,.95), float3(1,.55,.12), float3(.2,.62,1), float3(1,.28,.42), float3(.35,.9,.55), float3(.85,.6,1), float3(1,.9,.3), float3(.5,.5,.5) };
+	return C[g & 7];
+}
+
+void SmokePS(FSmokeVS i, out float4 OutColor : SV_Target0, out float4 OutMeta : SV_Target1)
+{
+	FPuffDraw d = Draws[i.Id];
+	float2 q = i.UV; q.x = sign(q.x) * max(abs(q.x) - i.H, 0);
+	float r2 = dot(q, q);
+	if (r2 > 1.25f) discard;
+	float style = d.Style & 7;
+	float viewZ = i.Pos.w * 0.01f;
+	float z = sqrt(saturate(1 - r2));
+	float3 fwd = View.ViewForward;
+	bool cap = dot(i.U, i.U) > 0.5f; float3 Vc = normalize(d.P); float3 bu = cap ? i.U : CamRight, bw = cap ? cross(Vc, i.U) : CamUp; if (cap) fwd = Vc;
+	float3 surf = bu * q.x + bw * q.y - fwd * z;    // capsule or sphere surface, towards the camera
+
+	// World-anchored noise so the texture does not swim when the camera orbits a stopped frame.
+	float3 np = (i.Rel - fwd * z * d.R + MC.CameraPos) ;
+	float ns = d.R * 4.6f + 1.2f;
+	float3 so = cap ? 0 : float3(d.Seed & 63u, (d.Seed >> 6) & 63u, (d.Seed >> 3) & 63u) * 0.317f * ns;
+	float4 n = PlumeNoise(np + so, ns);
+	float4 n2 = PlumeNoise(np.zxy + so, ns * 0.36f);
+	float puffy = n.r * 0.62f + n2.r * 0.38f;
+
+	float body = saturate(1 - r2 * lerp(0.92f, 1.0f, d.Age01));
+	float erode = lerp(cap ? 0.58f : 0.42f, 0.88f, saturate(d.Age01 * 1.4f));
+	float dens = saturate((body - (1 - puffy) * erode) / max(1 - erode * 0.72f, 0.05f));
+	dens *= saturate(body * 3);
+
+	// Soft intersection with geometry and with the near plane.
+	float sd = SceneDist(i.Pos.xy);
+	float soft = saturate((sd - (viewZ - z * d.R)) / (d.R * 0.9f)) * saturate((viewZ - 1.0f) / (d.R * 1.2f + (cap ? 22.0f : 4.0f)));     // the camera slips through smoke instead of being blinded by it
+	float od = dens * d.Opacity * soft * 3.0f;
+	float a = 1 - exp(-od);
+	if (a < 0.003f) discard;
+
+	float3 nrm = normalize(surf + (float3(n.a, n2.a, n.g) - float3(0.5f, 0.5f, 0.62f)) * 1.7f);
+	float3 L = MCSunDir(); float3 V = normalize(i.Rel);
+	float ndl = dot(nrm, L);
+	float cosA = dot(V, L);
+	float wrap = saturate(ndl * 0.62f + 0.38f);
+	float thick = saturate(d.Opacity * 1.5f);
+	float back = HG(cosA, 0.68f) * 0.9f * (1 - a * 0.75f);        // bright rims when looking into the sun
+	float3 alb = Albedo[(uint)style];
+	if (MC.DebugMode == 7) alb = CategoryColor(d.Style >> 4);
+	float selfOcc = lerp(1, 0.30f + 1.05f * puffy, thick);
+	float3 col = d.Sun * i.Shadow * (wrap * wrap * lerp(1.0f, 0.82f, thick) / PI * 1.12f + back + 0.03f) * alb * selfOcc;
+	col += d.Amb * alb * lerp(1, 0.62f + 0.38f * saturate(nrm.z * 0.5f + 0.5f), thick) * selfOcc * 0.85f;
+
+	float hot = saturate(d.Heat * (0.10f + 1.9f * puffy * puffy * (0.4f + 0.6f * z)));
+	if (style == 3) col += Blackbody(hot) * pow(hot, 1.6f) * MC.FireGain;
+	else col += float3(1, 0.50f, 0.18f) * d.Heat * MC.FireGain * 0.10f;
+	if (MC.DebugMode == 6) col = lerp(float3(1, .8, .2), float3(.1, .25, 1), d.Age01) * (0.3f + 0.7f * wrap) * MC.PaperWhite;
+
+	col = col * i.Aerial.a + i.Aerial.rgb;
+	OutColor = float4(col * a, a);
+	float ld = log2(max(viewZ, 0.5f));
+	OutMeta = float4(ld * a, i.Cloud.a * a, 0, a);
+}
+
+// ---- Cel smoke: opaque sphere impostors with real depth, three tones, outlines added by the composite ----------------
+void CelPS(FSmokeVS i, out float4 OutColor : SV_Target0, out float OutDepth : SV_Depth)
+{
+	FPuffDraw d = Draws[i.Id];
+	float3 fwd = View.ViewForward;
+	bool cap = dot(i.U, i.U) > 0.5f; float2 q = i.UV; q.x = sign(q.x) * max(abs(q.x) - i.H, 0); if (cap) fwd = normalize(d.P);
+	float3 bu = cap ? i.U : CamRight, bw = cap ? cross(fwd, i.U) : CamUp;
+	float r2 = dot(q, q);
+	float ang = atan2(q.y, q.x) + d.Seed;
+	float shrink = saturate(d.Opacity * 2.6f + 0.15f) * (1 - Square(Square(d.Age01)));
+	float3 cp = i.Rel + MC.CameraPos; float cs = d.R * 5 + 2; float bump = PlumeNoise(cp, cs).r;
+	float rr = cap ? shrink * (0.62f + 0.62f * bump) : shrink * (0.93f + 0.07f * sin(ang * 5));
+	if (r2 > rr * rr) discard;
+	float z = sqrt(rr * rr - r2);
+	float3 nrm = (bu * q.x + bw * q.y - fwd * z) / rr;
+	float3 rel = i.Rel - fwd * z * d.R;
+	float4 c = mul(float4(rel * 100, 1), View.TranslatedWorldToClip);
+	if (c.w <= 30) discard;
+	OutDepth = c.z / c.w;
+	if (SceneDist(i.Pos.xy) < c.w * 0.01f) discard;
+	uint style = d.Style & 7;
+	float ndl = dot(nrm, MCSunDir()) + (cap ? (bump - 0.55f) * 1.1f : 0.12f * sin(ang * 3));
+	float tone = ndl > 0.30f ? 1 : ndl > -0.28f ? 0.5f : 0;
+	float3 lit = Albedo[style], mid = lit * float3(.70,.76,.92), dark = lit * float3(.46,.53,.78);
+	if (style == 4) { lit = float3(.34,.30,.36); mid = float3(.22,.19,.27); dark = float3(.12,.11,.18); }
+	float3 col = tone == 1 ? lit : tone > 0 ? mid : dark;
+	if (style == 3)
+	{
+		float h = d.Heat + ndl * 0.18f;
+		col = h > 0.55f ? float3(1, .97, .72) : h > 0.33f ? float3(1, .76, .20) : h > 0.16f ? float3(.98, .40, .10) : h > 0.07f ? float3(.55, .20, .16) : (ndl > 0 ? float3(.36, .31, .36) : float3(.22, .19, .26));
+	}
+	float far = 1 - exp(-length(rel) / 16000);
+	OutColor = float4(lerp(col, MC.CelHaze, far), 1);
+}

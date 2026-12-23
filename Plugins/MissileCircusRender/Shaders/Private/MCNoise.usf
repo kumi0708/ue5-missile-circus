@@ -1,0 +1,56 @@
+// Generates every volume and weather texture on the GPU at start-up. No image files are involved.
+#include "/Engine/Private/Common.ush"
+
+int Size;
+RWTexture3D<float4> OutVolume;
+RWTexture2D<float4> OutWeather;
+
+uint3 Pcg3(uint3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return v; }
+float3 H3(int3 p, int per) { p = ((p % per) + per) % per; return float3(Pcg3(uint3(p) + 77u) & 0xffffffu) / 16777215.0f; }
+
+float Worley(float3 p, int per)
+{
+	p *= per; int3 i = floor(p); float3 f = p - i; float d = 1;
+	for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++)
+	{
+		int3 o = int3(x, y, z); float3 r = o + H3(i + o, per) - f; d = min(d, dot(r, r));
+	}
+	return 1 - saturate(sqrt(d));
+}
+float Perlin(float3 p, int per)
+{
+	p *= per; int3 i = floor(p); float3 f = p - i; float3 u = f * f * f * (f * (f * 6 - 15) + 10);
+	float r[8];
+	for (int k = 0; k < 8; k++) { int3 o = int3(k & 1, (k >> 1) & 1, k >> 2); r[k] = dot(normalize(H3(i + o, per) * 2 - 1 + 1e-4f), f - o); }
+	return lerp(lerp(lerp(r[0], r[1], u.x), lerp(r[2], r[3], u.x), u.y), lerp(lerp(r[4], r[5], u.x), lerp(r[6], r[7], u.x), u.y), u.z);
+}
+float PerlinFbm(float3 p, int per, int oct) { float a = 0.5f, s = 0, n = 0; for (int i = 0; i < oct; i++) { s += a * Perlin(p, per); n += a; a *= 0.5f; per *= 2; } return s / n; }
+float WorleyFbm(float3 p, int per) { return Worley(p, per) * 0.625f + Worley(p, per * 2) * 0.25f + Worley(p, per * 4) * 0.125f; }
+
+[numthreads(4, 4, 4)]
+void BaseCS(uint3 id : SV_DispatchThreadID)
+{
+	float3 p = (id + 0.5f) / Size;
+	float perlin = saturate(PerlinFbm(p, 4, 5) * 1.1f + 0.5f);
+	float w = WorleyFbm(p, 4);
+	OutVolume[id] = float4(lerp(w, 1, perlin) * 0.65f + perlin * w * 0.45f, WorleyFbm(p, 6), WorleyFbm(p, 12), WorleyFbm(p, 20));
+}
+
+// rgb: erosion octaves. a: smooth noise used for puff displacement and heat.
+[numthreads(4, 4, 4)]
+void DetailCS(uint3 id : SV_DispatchThreadID)
+{
+	float3 p = (id + 0.5f) / Size;
+	OutVolume[id] = float4(WorleyFbm(p, 3), WorleyFbm(p + 0.37f, 6), WorleyFbm(p + 0.71f, 9), saturate(PerlinFbm(p, 4, 4) * 1.2f + 0.5f));
+}
+
+// r coverage, g cloud height, b cirrus streaks, a large-scale sea and light variation.
+[numthreads(8, 8, 1)]
+void WeatherCS(uint3 id : SV_DispatchThreadID)
+{
+	float3 p = float3((id.xy + 0.5f) / Size, 0.5f);
+	float a = PerlinFbm(p, 5, 5) * 1.5f + 0.5f, b = PerlinFbm(p + 0.31f, 3, 4) * 1.6f + 0.5f;
+	float3 warp = float3(PerlinFbm(p + 0.13f, 4, 4), PerlinFbm(p + 0.57f, 4, 4), 0) * 0.16f;
+	float ci = PerlinFbm(float3(p.x, p.y, 0.2f) + warp, 8, 6) * 1.7f + 0.45f;
+	OutWeather[id.xy] = float4(saturate(a), saturate(b), saturate(ci), saturate(PerlinFbm(p + 0.83f, 7, 5) * 1.5f + 0.5f));
+}

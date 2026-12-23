@@ -1,0 +1,15 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.9",
+	"Category": "",
+	"Description": "MISSILE CIRCUS - BEYOND THE SKY: fully procedural megademo and cinematic explorer",
+	"DisableEnginePluginsByDefault": true,
+	"Modules": [
+		{ "Name": "MissileCircus", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "MissileCircusEditor", "Type": "Editor", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "MissileCircusRender", "Enabled": true }
+	],
+	"TargetPlatforms": [ "Windows" ]
+}

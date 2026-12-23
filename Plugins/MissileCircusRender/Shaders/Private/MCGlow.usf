@@ -1,0 +1,145 @@
+// Additive light: motor flames, sparks, light trails and the "Infinity" curves. Drawn at full internal resolution.
+#include "MCCommon.ush"
+
+struct FGlow { float3 P0; float Width; float3 P1; float Birth; float3 Color; float Life; };  // 48 bytes. Life <= 0: instantaneous
+StructuredBuffer<FGlow> Glows;
+uint GlowFirst;
+uint GlowMode;              // 0 static light trails, 1 sparks (P1 = velocity), 2 per-frame flares, 3 infinity curves
+float3 GlowOffset;          // added to positions to make them camera-relative
+uint SegPerCurve;
+uint CurveCount;
+float4 ViewRect;
+Texture2D SceneDepthTex;
+Texture2D SmokeColor;
+Texture2D SmokeMeta;
+Texture3D CloudFroxel;
+
+struct FGlowInterp { float4 Pos : SV_POSITION; float2 UV : TEXCOORD0; nointerpolation float3 Color : TEXCOORD1; nointerpolation float Kind : TEXCOORD2; float ViewZ : TEXCOORD3; };
+
+float3 Rot(float3 p, float3 axis, float a) { float s, c; sincos(a, s, c); return p * c + cross(axis, p) * s + axis * dot(axis, p) * (1 - c); }
+
+// Four closed curve families; the film morphs between them. u in [0,1) along the curve, k in [0,1) across curves.
+float3 Family(int f, float u, float k, float t)
+{
+	float a = u * 2 * PI, b = k * 2 * PI;
+	if (f == 0)      // vortex: nested helices rising through a funnel
+	{
+		float h = u * 2 - 1; float r = 0.16f + 0.84f * h * h + 0.05f * sin(b * 5);
+		float th = b + h * 5.2f + t * 0.5f; return float3(cos(th) * r, sin(th) * r, h * 0.95f);
+	}
+	if (f == 1)      // braided ring: strands wound around a torus
+	{
+		float w = b + a * 7 + t * 0.55f; float r = 0.27f + 0.07f * sin(a * 3 + b * 4);
+		float R = 0.86f + r * cos(w); return float3(cos(a) * R, sin(a) * R, r * sin(w) * 1.15f);
+	}
+	if (f == 2)      // flower: petals opened from spherical roses
+	{
+		float layer = floor(k * 5) / 5, q = frac(k * 5);
+		float petal = abs(sin(a * 3 + layer * 1.7f)); float r = (0.30f + 0.72f * pow(petal, 0.75f)) * (0.62f + 0.38f * q) ;
+		float lift = lerp(-0.12f, 0.92f, layer) * pow(r, 1.6f) + 0.10f * sin(q * PI) + 0.05f * sin(a * 6 + t);
+		float th = a + layer * 0.55f + t * 0.10f; float rr = r * lerp(1.05f, 0.42f, layer); return float3(cos(th) * rr, sin(th) * rr, lift - 0.25f);
+	}
+	// infinity sign: strands twisting around a figure-of-eight that stands upright and crosses over itself
+	float den = 1 + sin(a) * sin(a); float3 c = float3(0.35f * sin(a) * cos(a) / den, 1.55f * cos(a) / den, 1.35f * sin(a) * cos(a) / den);
+	float r = (0.075f + 0.20f * frac(k * 7.3f)) * (0.75f + 0.35f * cos(a * 2)); float w = b * 5 + a * 4 + t * 0.6f;
+	float3 tg = normalize(float3(0.35f * cos(2 * a), -1.55f * sin(a), 1.35f * cos(2 * a)) + 1e-4f), n1 = normalize(cross(tg, float3(1, 0, 0))), n2 = cross(tg, n1);
+	return c + (n1 * cos(w) + n2 * sin(w)) * r;
+}
+float3 InfinityPoint(float u, float k, float t)
+{
+	float m = clamp(MC.InfMorph, 0, 2.999f); int f = int(m); float s = smoothstep(0.0f, 1.0f, saturate((m - f) * 1.35f - 0.35f * k));
+	float3 p = lerp(Family(f, u, k, t), Family(f + 1, u, k, t), s);
+	p = Rot(p, float3(0, 0, 1), t * 0.07f);
+	p = Rot(p, normalize(float3(0.8f, 0.6f, 0)), 0.32f);
+	p *= lerp(1.0f, 0.0f, smoothstep(0, 1, saturate(MC.InfCollapse * 1.25f - k * 0.25f)));
+	return p * MC.InfRadius;
+}
+
+void GlowVS(uint vid : SV_VertexID, uint iid : SV_InstanceID, out FGlowInterp o)
+{
+	static const float2 Quad[6] = { float2(-1,0), float2(1,0), float2(-1,1), float2(-1,1), float2(1,0), float2(1,1) };
+	float2 c = Quad[vid];
+	float3 a, b, col; float w; o.Kind = 0; bool dead = false;
+	if (GlowMode == 3)
+	{
+		uint curve = iid / SegPerCurve, seg = iid % SegPerCurve;
+		float k = (curve + 0.5f) / CurveCount;
+		float u0 = float(seg) / SegPerCurve, u1 = float(seg + 1) / SegPerCurve;
+		float t = MC.Time - 150;
+		a = InfinityPoint(u0, k, t) + MC.InfCenter; b = InfinityPoint(u1, k, t) + MC.InfCenter;
+		float h = MCHash(curve * 17u + 3u);
+		float pulse = frac(u0 * 2 - t * (0.10f + 0.10f * h) + h);
+		float run = pow(pulse, 6) * 3.2f + 0.32f;
+		float3 gold = float3(1.0f, 0.60f, 0.22f), blue = float3(0.16f, 0.46f, 1.0f), ice = float3(0.55f, 0.85f, 1.0f);
+		col = lerp(lerp(blue, ice, saturate(h * 1.4f - 0.4f)), gold, smoothstep(0.35f, 0.75f, sin(k * 2 * PI * 3 + u0 * 6.28f + t * 0.12f) * 0.5f + 0.5f));
+		float born = saturate(MC.InfReveal * 1.5f - k * 0.5f - u0 * 0.0f);
+		col *= run * born * MC.InfGain; w = 0.30f + 0.25f * h; dead = born <= 0;
+	}
+	else
+	{
+		FGlow g = Glows[GlowFirst + iid]; col = g.Color; w = g.Width;
+		float age = MC.Time - g.Birth;
+		if (GlowMode == 1)
+		{
+			dead = age < 0 || age > g.Life; float s = saturate(age / max(g.Life, 1e-3f));
+			float dr = 1.5f; float t1 = age, t0 = max(age - 0.045f, 0);
+			b = g.P0 + g.P1 * (1 - exp(-dr * t1)) / dr - float3(0, 0, 4.9f) * t1 * t1 + GlowOffset;
+			a = g.P0 + g.P1 * (1 - exp(-dr * t0)) / dr - float3(0, 0, 4.9f) * t0 * t0 + GlowOffset;
+			col *= (1 - s) * (1 - s) * (0.7f + 0.6f * MCHash(iid * 13u + uint(MC.Time * 40)));
+		}
+		else
+		{
+			a = g.P0 + GlowOffset; b = g.P1 + GlowOffset;
+			if (GlowMode == 0) { dead = age < 0 || age > g.Life; float s = saturate(age / max(g.Life, 1e-3f)); col *= pow(1 - s, 2.2f) * saturate(age * 20 + 0.2f); w *= 1 + s * 1.2f; }
+			else o.Kind = g.Life;   // flares carry their profile here
+		}
+	}
+	float4 ca = mul(float4(a * 100, 1), View.TranslatedWorldToClip), cb = mul(float4(b * 100, 1), View.TranslatedWorldToClip);
+	if (dead || (ca.w < 20 && cb.w < 20)) { o = (FGlowInterp)0; o.Pos = float4(0, 0, -1, 1); return; }
+	// Clip the segment to the near plane so long trails that start behind the camera stay straight.
+	if (ca.w < 20) { float s = (20 - ca.w) / (cb.w - ca.w); ca = lerp(ca, cb, s); a = lerp(a, b, s); }
+	if (cb.w < 20) { float s = (20 - cb.w) / (ca.w - cb.w); cb = lerp(cb, ca, s); b = lerp(b, a, s); }
+	float2 res = View.ViewSizeAndInvSize.xy;
+	float2 pa = ca.xy / ca.w * res, pb = cb.xy / cb.w * res;
+	float2 dir = pb - pa; float len = length(dir); dir = len > 1e-3f ? dir / len : float2(1, 0);
+	float2 nrm = float2(-dir.y, dir.x);
+	float4 p = c.y < 0.5f ? ca : cb;
+	// Keep lines at least about a pixel wide and trade the extra width for brightness: no crawling at distance.
+	float px = w * 100 * View.ViewToClip[1][1] / p.w * res.y;
+	float minPx = 1.5f; float wide = max(px, minPx); col *= min(1, px / minPx + 0.02f);
+	float cap = min(wide, 400.0f);
+	float2 off = nrm * c.x * wide + dir * (c.y < 0.5f ? -1 : 1) * cap;
+	o.Pos = float4(p.xy + off / res * p.w, p.z, p.w);
+	float total = len + 2 * cap;
+	o.UV = float2(c.x, 0); o.UV.y = c.y < 0.5f ? -cap / wide : len / wide + cap / wide;
+	o.Color = col; o.ViewZ = p.w * 0.01f;
+	o.Kind = o.Kind; 
+	// length of the straight part in width units, packed with the profile id
+	o.Kind += floor(min(len / wide, 4000) * 8) * 16;
+}
+
+float4 GlowPS(FGlowInterp i) : SV_Target0
+{
+	float kind = fmod(i.Kind, 16.0f); float len = floor(i.Kind / 16) / 8;
+	float y = i.UV.y - clamp(i.UV.y, 0, len);
+	float r2 = i.UV.x * i.UV.x + y * y;
+	if (r2 >= 1) discard;
+	float f = 1 - r2;
+	float v;
+	if (kind < 0.5f) v = f * f * (0.35f + 0.65f * f * f);                                    // line
+	else if (kind < 1.5f) { float s = saturate(i.UV.y / max(len, 0.01f)); v = pow(f, 2.5f) * (1 - s) * (1 - s) * (0.85f + 0.15f * sin(s * 50)); }  // flame: hot at P0
+	else if (kind < 2.5f) v = pow(f, 4) + 0.7f * pow(f, 24);                                 // soft round glow
+	else v = smoothstep(0, 0.6f, f);                                                         // crisp line
+	int2 sp = int2(i.Pos.xy);
+	float dz = SceneDepthTex.Load(int3(sp, 0)).r;
+	float sd = dz <= 0 ? 1e8f : ConvertFromDeviceZ(dz) * 0.01f;
+	float vis = saturate((sd - i.ViewZ) * (kind > 1.5f && kind < 2.5f ? 0.25f : 1.0f) + 1);
+	float2 uv = (i.Pos.xy - ViewRect.xy) / ViewRect.zw;
+	float4 meta = SmokeMeta.SampleLevel(MCClamp, uv, 0); float sa = SmokeColor.SampleLevel(MCClamp, uv, 0).a;
+	if (sa > 0.01f && MC.Cel < 0.5f) { float sz = exp2(meta.r / max(meta.a, 1e-3f)); vis *= 1 - sa * saturate((i.ViewZ - sz) / (0.02f * sz + 3) + 0.35f) * 0.96f; }
+	float w = log(max(i.ViewZ, FROXEL_NEAR) / FROXEL_NEAR) / log(FROXEL_FAR / FROXEL_NEAR);
+	vis *= CloudFroxel.SampleLevel(MCClamp, float3(uv, w), 0).a;
+	float3 c = i.Color * v * vis;
+	if (MC.Cel > 0.5f) c = i.Color * vis * smoothstep(0.30f, 0.42f, v) * 0.8f;
+	return float4(c * View.PreExposure, 0);
+}

@@ -1,0 +1,105 @@
+// Procedural hull paint: panel network, fasteners, livery, wear. Included by the generated materials.
+#pragma once
+
+float MCHash1(float n) { return frac(sin(n * 127.1f) * 43758.5453f); }
+float MCHash2(float2 p) { return frac(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453f); }
+float MCVal(float2 p) { float2 i = floor(p), f = p - i; f = f * f * (3 - 2 * f); return lerp(lerp(MCHash2(i), MCHash2(i + float2(1, 0)), f.x), lerp(MCHash2(i + float2(0, 1)), MCHash2(i + 1), f.x), f.y); }
+float MCFbm(float2 p) { return MCVal(p) * 0.5f + MCVal(p * 2.03f + 7.1f) * 0.25f + MCVal(p * 4.1f + 3.7f) * 0.125f + MCVal(p * 8.3f) * 0.0625f; }
+
+struct FMCPanel { float dist; float id; float2 grad; float rivet; };
+// Brick-like cells with irregular widths. dist: metres to the nearest seam.
+FMCPanel MCPanels(float2 uv, float2 cell, float seed)
+{
+	FMCPanel o; float row = floor(uv.y / cell.y); float fy = uv.y - row * cell.y;
+	float w = cell.x * (0.75f + 0.7f * MCHash1(row * 3.7f + seed)); float ox = MCHash1(row * 9.1f + seed) * w; float col = floor((uv.x + ox) / w); float fx = uv.x + ox - col * w;
+	float split = MCHash2(float2(row, col) + seed); float cx = w * 0.5f; float dx = min(fx, w - fx), dy = min(fy, cell.y - fy); float2 g = dx < dy ? float2(fx < w * 0.5f ? 1 : -1, 0) : float2(0, fy < cell.y * 0.5f ? 1 : -1);
+	o.dist = min(dx, dy); o.id = MCHash2(float2(col, row) + seed * 1.3f);
+	if (split > 0.55f) { float d = abs(fx - cx); if (d < o.dist) { o.dist = d; g = float2(fx > cx ? 1 : -1, 0); } o.id = frac(o.id + (fx > cx ? 0.37f : 0)); }
+	if (split < 0.18f) // access hatch
+	{ float2 h = abs(float2(fx - cx, fy - cell.y * 0.5f)) - float2(0.17f, 0.11f) * min(1, cell.y * 1.8f); float d = abs(length(max(h, 0)) + min(max(h.x, h.y), 0) - 0.02f); if (d < o.dist) { o.dist = d; } }
+	o.grad = g; float along = dx < dy ? fy : fx; float2 rp = float2(frac(along / 0.055f) - 0.5f, (min(dx, dy) - 0.032f) / 0.055f); o.rivet = length(rp) * 0.055f; return o;
+}
+float MCSeg(float2 p, float2 a, float2 b) { float2 q = p - a, d = b - a; return length(q - d * saturate(dot(q, d) / dot(d, d))); }
+float MCRing(float2 p, float r) { return abs(length(p) - r); }
+
+// Livery ids: 0 hero, 1 escort, 2 heavy, 3 drone, 4 projectile
+void MCHull(float3 P, float2 UV0, float2 UV1, float3 Mask, float Livery, float3 NormalL, float PixelSize,
+	out float3 Base, out float Metal, out float Rough, out float3 Bump, out float Coat)
+{
+	int part = int(Mask.r * 8 + 0.5f); int liv = int(Livery + 0.5f); bool wing = part == 1 || part == 2;
+	float scale = liv == 2 ? 5.0f : 1.0f; float2 uv = UV0 / scale;
+	float2 cell = wing ? float2(1.05f, 0.62f) : part == 3 ? float2(0.9f, 0.5f) : float2(1.25f, 0.58f); if (liv == 4) { cell = float2(0.55f, 0.24f); }
+	float px = PixelSize / scale;
+	FMCPanel pn = MCPanels(uv + 40, cell, part * 5.3f + liv); FMCPanel sub = MCPanels(uv * 1.0f + 11, cell * float2(0.46f, 0.5f), part * 2.1f + 17);
+	float detail = saturate(1 - px / 0.03f); float seamW = 0.0045f; float seam = 1 - smoothstep(seamW, seamW + max(px, 0.0022f), pn.dist); seam *= saturate(0.0060f / max(px, 1e-4f));
+	float fine = (1 - smoothstep(0.0016f, 0.0016f + max(px, 0.0012f), sub.dist)) * saturate(0.0022f / max(px, 1e-4f)) * step(0.45f, sub.id) * (part != 4);
+	float rivet = (1 - smoothstep(0.0055f, 0.0055f + max(px, 0.001f), pn.rivet)) * saturate(0.004f / max(px, 1e-4f));
+	// Control surfaces: hinge line at 74 % chord
+	float hinge = 0; if (wing && liv != 4) { float d = abs(UV1.y - 0.74f) * 2.4f; hinge = (1 - smoothstep(0.012f, 0.012f + px, d)) * step(0.12f, UV1.x) * step(UV1.x, 0.9f); float e = min(abs(UV1.x - 0.12f), min(abs(UV1.x - 0.52f), abs(UV1.x - 0.9f))) * 4; hinge = max(hinge, (1 - smoothstep(0.012f, 0.012f + px, e)) * step(0.74f, UV1.y)); hinge *= saturate(0.012f / max(px, 1e-4f)); }
+
+	float side = abs(P.y); float up = NormalL.z; float grime = MCFbm(float2(P.x * 0.7f, side * 5 + P.z * 5)); float streak = MCFbm(float2(P.x * 0.9f, (side + P.z) * 16)); float cloud = MCFbm(P.xy * 1.3f + P.z);
+	float3 pearl = float3(0.80f, 0.815f, 0.83f), navy = float3(0.018f, 0.042f, 0.095f), gold = float3(0.92f, 0.44f, 0.055f), steel = float3(0.34f, 0.35f, 0.37f);
+	float3 c = pearl; Metal = 0.0f; Rough = 0.30f; Coat = 1; float aa = max(px, 0.004f);
+	#define MCSTEP(d) saturate((d) / aa + 0.5f)
+	if (liv == 0)
+	{
+		// Upper pearl, lower navy; the border sweeps up along the chine towards the tail.
+		float border = P.z - (0.02f + 0.10f * sin(P.x * 0.32f + 0.7f) - 0.030f * max(-P.x - 1, 0));
+		if (!wing) { c = lerp(navy, pearl, MCSTEP(border)); c = lerp(c, gold, MCSTEP(0.035f - abs(border + 0.055f))); }
+		else c = up < 0 ? navy : pearl;
+		if (part == 1) // wing: gold chevron and navy leading band
+		{
+			float ch = UV1.y - 0.30f; float band = UV1.x * 6; c = lerp(c, navy, MCSTEP(0.055f - UV1.y) * step(0, up)); float chev = abs(frac(0) + UV1.x - 0.60f - abs(ch) * 0.10f);
+			c = lerp(c, gold, MCSTEP((0.050f - chev) * 6)); c = lerp(c, navy, MCSTEP((0.012f - abs(chev - 0.068f)) * 6));
+		}
+		if (part == 2) { float t = P.z; c = lerp(pearl, navy, MCSTEP(t - 1.32f)); c = lerp(c, gold, MCSTEP(0.045f - abs(t - 1.25f))); // tail emblem: ring and rising star
+			float2 e = float2(P.x + 6.95f, (t - 2.02f) * 1.15f); float r = MCRing(e, 0.27f) - 0.018f; float a = atan2(e.x, e.y); float st = length(e) - 0.21f * (0.42f + 0.58f * pow(abs(cos(a * 2)), 6)); c = lerp(c, gold, MCSTEP(-min(r, st)) * step(1.4f, t)); }
+		if (part == 0) // nose cone, anti-glare panel, registration
+		{
+			c = lerp(c, navy, MCSTEP(P.x - 8.6f)); c = lerp(c, gold, MCSTEP(0.03f - abs(P.x - 8.57f)));
+			float glare = max(abs(P.y) - (0.30f - 0.03f * (P.x - 6)), max(6.4f - P.x, 0)); c = lerp(c, float3(0.02f, 0.022f, 0.026f), MCSTEP(-glare) * step(0.2f, up) * step(P.x, 8.6f)); 
+			float2 q = float2((P.x - 5.55f) * sign(P.y), P.z - 0.17f) / 0.17f; float d = min(MCSeg(q, float2(-.9f, -.5f), float2(-.9f, .5f)), MCSeg(q, float2(-.9f, .5f), float2(-.45f, .5f))); d = min(d, min(MCSeg(q, float2(-.45f, .5f), float2(-.45f, -.5f)), MCSeg(q, float2(-.9f, -.5f), float2(-.45f, -.5f))));
+			d = min(d, min(MCSeg(q, float2(0, .5f), float2(.5f, .5f)), MCSeg(q, float2(.5f, .5f), float2(.15f, -.5f)))); c = lerp(c, navy, MCSTEP(0.10f * 0.17f - d * 0.17f) * step(0.3f, abs(NormalL.y)));
+		}
+		if (part == 3) c = lerp(navy, gold, MCSTEP(P.x - 3.52f));
+		if (part == 5) c = gold; if (part == 6) c = navy; if (part == 7) c = P.x > 2.4f ? gold : navy;
+	}
+	else if (liv == 1) { c = lerp(float3(0.035f, 0.05f, 0.07f), float3(0.33f, 0.40f, 0.46f), step(-0.05f, up)); if (wing) c = lerp(c, float3(0.85f, 0.88f, 0.9f), MCSTEP((UV1.x - 0.78f) * 4)); if (part == 2) c = lerp(c, gold, MCSTEP(P.z - 1.45f)); if (part == 0) { c = lerp(c, float3(0.03f, 0.035f, 0.04f), MCSTEP(P.x - 5.2f)); c = lerp(c, gold, MCSTEP(0.05f - abs(P.x + 0.2f)) * step(0, up)); } Rough = 0.40f; Coat = 0.5f; }
+	else if (liv == 2) { c = lerp(float3(0.055f, 0.066f, 0.085f), float3(0.19f, 0.215f, 0.25f), 0.35f + 0.65f * step(0, up)); c = lerp(c, float3(0.55f, 0.16f, 0.03f), MCSTEP(0.6f - abs(abs(P.y) - 30)) * step(0, up)); if (part == 2) c = lerp(c, float3(0.55f, 0.16f, 0.03f), MCSTEP(P.z - 10)); Rough = 0.52f; Coat = 0.1f; }
+	else if (liv == 3) { c = float3(0.030f, 0.034f, 0.042f); if (wing) c = lerp(c, float3(0.70f, 0.09f, 0.05f), MCSTEP((UV1.x - 0.72f) * 2)); Rough = 0.34f; Coat = 0.8f; }
+	else { c = float3(0.78f, 0.79f, 0.80f); c = lerp(c, float3(0.045f, 0.05f, 0.06f), MCSTEP(P.x - 1.66f)); c = lerp(c, gold, MCSTEP(0.05f - abs(P.x - 0.95f))); c = lerp(c, float3(0.6f, 0.08f, 0.04f), MCSTEP(0.03f - abs(P.x + 0.4f))); if (part == 2) c = steel; Rough = 0.38f; Coat = 0.3f; }
+	#undef MCSTEP
+	// Panel tone, wear and dirt collecting around seams and engines
+	float tone = 1 + (pn.id - 0.5f) * 0.16f * (0.4f + 0.6f * detail) + (cloud - 0.45f) * 0.09f; c *= tone;
+	float soot = saturate((-P.x / scale - 5.0f) * 0.22f) * (liv < 2) * saturate(streak * 2 - 0.35f); c = lerp(c, float3(0.03f, 0.028f, 0.027f), soot * 0.28f);
+	float dirt = saturate(1 - pn.dist / 0.05f) * saturate(streak * 2.2f - 0.5f); c = lerp(c, c * 0.62f, dirt * 0.45f * detail);
+	float wear = Mask.b * saturate(MCFbm(P.xz * 9 + P.y * 7) * 2.6f - 1.15f); c = lerp(c, steel, wear * 0.55f); Metal = max(Metal, wear * 0.6f);
+	Rough = saturate(Rough + (grime - 0.4f) * 0.22f + (pn.id - 0.5f) * 0.08f + soot * 0.25f + wear * 0.1f + dirt * 0.12f); Coat *= saturate(1 - soot - wear - dirt * 0.4f);
+	float groove = max(seam, hinge); c *= 1 - 0.72f * groove; c *= 1 - 0.35f * fine; c = lerp(c, steel * 0.8f, rivet * 0.45f); Rough = lerp(Rough, 0.7f, groove); Coat *= 1 - groove;
+	// Slight oil-canning between seams, plus the groove's own slope
+	float2 wob = float2(MCVal(uv * 2.7f) - 0.5f, MCVal(uv * 2.7f + 9.3f) - 0.5f) * 0.018f; float slope = (smoothstep(0, seamW, pn.dist) - smoothstep(seamW, seamW * 3, pn.dist)) * detail; Bump = float3(wob - pn.grad * slope * 0.35f, 0);
+	Base = saturate(c);
+}
+
+// Bare metal of nozzles, fans and bays with heat tint.
+void MCMech(float3 P, float2 UV0, float2 UV1, float3 Mask, float Livery, out float3 Base, out float Metal, out float Rough)
+{
+	int part = int(Mask.r * 8 + 0.5f); float n = MCFbm(UV0 * 7 + P.x); float br = MCVal(float2(P.x * 4, UV1.y * 420));
+	Base = float3(0.24f, 0.24f, 0.25f) * (0.75f + 0.5f * n); Metal = 0.9f; Rough = 0.36f + 0.25f * n;
+	if (part == 4) { float h = saturate(UV1.x * 1.15f); float3 t = lerp(float3(0.42f, 0.36f, 0.30f), float3(0.36f, 0.20f, 0.12f), smoothstep(0.1f, 0.45f, h)); t = lerp(t, float3(0.10f, 0.13f, 0.30f), smoothstep(0.40f, 0.72f, h)); t = lerp(t, float3(0.10f, 0.085f, 0.075f), smoothstep(0.72f, 1.0f, h)); Base = t * (0.7f + 0.5f * br); Rough = 0.28f + 0.3f * n; Metal = 1; }
+	if (part == 3) { Base = float3(0.17f, 0.175f, 0.185f) * (0.8f + 0.4f * br); Rough = 0.42f; }
+	if (part == 5) { Base = float3(0.020f, 0.022f, 0.026f) * (0.7f + 0.8f * n); Metal = 0.1f; Rough = 0.62f; }
+	if (part == 7) { Base = float3(0.075f, 0.08f, 0.09f) * (0.7f + 0.6f * n); Metal = 0.4f; Rough = 0.5f; }
+}
+
+// Emission by glow id stored in UV1.x (UV1.y == 2), otherwise engine heat.
+float3 MCGlowColor(float3 P, float2 UV1, float Thrust, float Time)
+{
+	if (UV1.y > 1.5f)
+	{
+		int id = int(UV1.x + 0.5f); float blink = smoothstep(0.86f, 0.92f, sin(Time * 5.2f) * 0.5f + 0.5f);
+		if (id == 0) return float3(0.1f, 1.0f, 0.35f) * 14; if (id == 1) return float3(1, 0.06f, 0.03f) * 14; if (id == 2) return float3(1, 0.95f, 0.9f) * (2 + 60 * blink);
+		if (id == 3) return float3(1.0f, 0.78f, 0.45f) * 3; if (id == 4) return float3(0.10f, 1.0f, 0.55f) * 1.6f; return float3(1, 0.10f, 0.04f) * (3 + 1.5f * sin(Time * 3));
+	}
+	float r = UV1.x; return lerp(float3(1.0f, 0.62f, 0.32f), float3(0.65f, 0.55f, 1.0f), saturate(Thrust - 0.9f)) * (0.4f + 1.2f * (1 - r * r)) * (4 + 34 * Thrust * Thrust);
+}

@@ -1,0 +1,574 @@
+{
+ "shots": [
+  {
+   "name": "d_008",
+   "time": 8,
+   "camera": "director"
+  },
+  {
+   "name": "d_016",
+   "time": 16,
+   "camera": "director"
+  },
+  {
+   "name": "d_028",
+   "time": 28,
+   "camera": "director"
+  },
+  {
+   "name": "d_042",
+   "time": 42,
+   "camera": "director"
+  },
+  {
+   "name": "d_055",
+   "time": 55,
+   "camera": "director"
+  },
+  {
+   "name": "d_066",
+   "time": 66,
+   "camera": "director"
+  },
+  {
+   "name": "d_077",
+   "time": 77,
+   "camera": "director"
+  },
+  {
+   "name": "d_088",
+   "time": 88,
+   "camera": "director"
+  },
+  {
+   "name": "d_101",
+   "time": 101,
+   "camera": "director"
+  },
+  {
+   "name": "d_122",
+   "time": 122,
+   "camera": "director"
+  },
+  {
+   "name": "d_143",
+   "time": 143,
+   "camera": "director"
+  },
+  {
+   "name": "d_157",
+   "time": 157,
+   "camera": "director"
+  },
+  {
+   "name": "d_169",
+   "time": 169,
+   "camera": "director"
+  },
+  {
+   "name": "d_178",
+   "time": 178,
+   "camera": "director"
+  },
+  {
+   "name": "cel_016",
+   "time": 16,
+   "camera": "director",
+   "cel": true
+  },
+  {
+   "name": "cel_042",
+   "time": 42,
+   "camera": "director",
+   "cel": true
+  },
+  {
+   "name": "cel_066",
+   "time": 66,
+   "camera": "director",
+   "cel": true
+  },
+  {
+   "name": "cel_101",
+   "time": 101,
+   "camera": "director",
+   "cel": true
+  },
+  {
+   "name": "cel_143",
+   "time": 143,
+   "camera": "director",
+   "cel": true
+  },
+  {
+   "name": "cel_169",
+   "time": 169,
+   "camera": "director",
+   "cel": true
+  },
+  {
+   "name": "x_003",
+   "time": 3,
+   "camera": "director"
+  },
+  {
+   "name": "x_024",
+   "time": 24,
+   "camera": "director"
+  },
+  {
+   "name": "x_033",
+   "time": 33,
+   "camera": "director"
+  },
+  {
+   "name": "x_046",
+   "time": 46,
+   "camera": "director"
+  },
+  {
+   "name": "x_058",
+   "time": 58,
+   "camera": "director"
+  },
+  {
+   "name": "x_072",
+   "time": 72,
+   "camera": "director"
+  },
+  {
+   "name": "x_092",
+   "time": 92,
+   "camera": "director"
+  },
+  {
+   "name": "x_097",
+   "time": 97,
+   "camera": "director"
+  },
+  {
+   "name": "x_107",
+   "time": 107,
+   "camera": "director"
+  },
+  {
+   "name": "x_116",
+   "time": 116,
+   "camera": "director"
+  },
+  {
+   "name": "x_128",
+   "time": 128,
+   "camera": "director"
+  },
+  {
+   "name": "x_135",
+   "time": 135,
+   "camera": "director"
+  },
+  {
+   "name": "x_153",
+   "time": 153,
+   "camera": "director"
+  },
+  {
+   "name": "x_162",
+   "time": 162,
+   "camera": "director"
+  },
+  {
+   "name": "x_166",
+   "time": 166,
+   "camera": "director"
+  },
+  {
+   "name": "x_173",
+   "time": 173,
+   "camera": "director"
+  },
+  {
+   "name": "craft_front",
+   "time": 82,
+   "camera": "craft",
+   "pos": [
+    24,
+    0,
+    2
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ],
+   "fov": 48,
+   "hide": "smoke"
+  },
+  {
+   "name": "craft_back",
+   "time": 82,
+   "camera": "craft",
+   "pos": [
+    -26,
+    0,
+    3
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ],
+   "fov": 48,
+   "hide": "smoke"
+  },
+  {
+   "name": "craft_side",
+   "time": 82,
+   "camera": "craft",
+   "pos": [
+    0,
+    26,
+    1
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ],
+   "fov": 48,
+   "hide": "smoke"
+  },
+  {
+   "name": "craft_top",
+   "time": 82,
+   "camera": "craft",
+   "pos": [
+    0,
+    -1,
+    28
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ],
+   "fov": 48,
+   "hide": "smoke"
+  },
+  {
+   "name": "craft_bottom",
+   "time": 82,
+   "camera": "craft",
+   "pos": [
+    0,
+    -1,
+    -26
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ],
+   "fov": 48,
+   "hide": "smoke"
+  },
+  {
+   "name": "craft_quarter",
+   "time": 82,
+   "camera": "craft",
+   "pos": [
+    16,
+    -15,
+    7
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ],
+   "fov": 48,
+   "hide": "smoke"
+  },
+  {
+   "name": "craft_normal",
+   "time": 82,
+   "camera": "craft",
+   "pos": [
+    16,
+    -15,
+    7
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ],
+   "fov": 48,
+   "hide": "smoke",
+   "debug": 1
+  },
+  {
+   "name": "craft_base",
+   "time": 82,
+   "camera": "craft",
+   "pos": [
+    16,
+    -15,
+    7
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ],
+   "fov": 48,
+   "hide": "smoke",
+   "debug": 2
+  },
+  {
+   "name": "craft_material",
+   "time": 82,
+   "camera": "craft",
+   "pos": [
+    16,
+    -15,
+    7
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ],
+   "fov": 48,
+   "hide": "smoke",
+   "debug": 3
+  },
+  {
+   "name": "craft_wire",
+   "time": 82,
+   "camera": "craft",
+   "pos": [
+    16,
+    -15,
+    7
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ],
+   "fov": 48,
+   "hide": "smoke",
+   "wire": true
+  },
+  {
+   "name": "actor_escort",
+   "time": 25,
+   "camera": "actor1",
+   "pos": [
+    11,
+    -10,
+    4
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ],
+   "fov": 48,
+   "hide": "smoke"
+  },
+  {
+   "name": "actor_heavy",
+   "time": 25,
+   "camera": "actor3",
+   "pos": [
+    70,
+    -60,
+    30
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ],
+   "fov": 50,
+   "hide": "smoke"
+  },
+  {
+   "name": "free_follow",
+   "time": 42,
+   "camera": "follow"
+  },
+  {
+   "name": "free_orbit",
+   "time": 66,
+   "camera": "orbit"
+  },
+  {
+   "name": "free_trail",
+   "time": 45,
+   "camera": "trail"
+  },
+  {
+   "name": "free_over",
+   "time": 101,
+   "camera": "overview"
+  },
+  {
+   "name": "in_smoke",
+   "time": 66,
+   "camera": "hero",
+   "pos": [
+    -60,
+    6,
+    2
+   ],
+   "aim": [
+    60,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "below_cloud",
+   "time": 42,
+   "camera": "hero",
+   "pos": [
+    -900,
+    200,
+    -2600
+   ],
+   "aim": [
+    400,
+    0,
+    -900
+   ],
+   "fov": 70
+  },
+  {
+   "name": "above_cloud",
+   "time": 42,
+   "camera": "hero",
+   "pos": [
+    -1500,
+    900,
+    2200
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ],
+   "fov": 60
+  },
+  {
+   "name": "top",
+   "time": 66,
+   "camera": "hero",
+   "pos": [
+    -100,
+    1,
+    900
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "bottom",
+   "time": 101,
+   "camera": "hero",
+   "pos": [
+    -120,
+    1,
+    -600
+   ],
+   "aim": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "ui_title",
+   "time": 66,
+   "camera": "director",
+   "ui": true,
+   "panel": "title"
+  },
+  {
+   "name": "ui_menu",
+   "time": 66,
+   "camera": "director",
+   "ui": true,
+   "panel": "menu"
+  },
+  {
+   "name": "ui_about",
+   "time": 66,
+   "camera": "director",
+   "ui": true,
+   "panel": "about"
+  },
+  {
+   "name": "ui_photo",
+   "time": 66,
+   "camera": "director",
+   "ui": true,
+   "panel": "photo"
+  },
+  {
+   "name": "ui_film",
+   "time": 66,
+   "camera": "director",
+   "ui": true
+  },
+  {
+   "name": "ui_explore",
+   "time": 42,
+   "camera": "orbit",
+   "ui": true,
+   "mode": "explore"
+  },
+  {
+   "name": "ui_studio",
+   "time": 101,
+   "camera": "director",
+   "ui": true,
+   "mode": "studio"
+  },
+  {
+   "name": "curves",
+   "time": 101,
+   "camera": "overview",
+   "paths": true,
+   "hide": "smoke"
+  },
+  {
+   "name": "noise",
+   "time": 101,
+   "camera": "director",
+   "debug": 5
+  },
+  {
+   "name": "age",
+   "time": 66,
+   "camera": "director",
+   "debug": 6
+  },
+  {
+   "name": "category",
+   "time": 66,
+   "camera": "director",
+   "debug": 7
+  },
+  {
+   "name": "depth",
+   "time": 66,
+   "camera": "director",
+   "debug": 4
+  }
+ ]
+}

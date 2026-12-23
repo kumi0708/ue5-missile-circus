@@ -1,0 +1,14 @@
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Builds/
+.vs/
+*.sln
+*.slnx
+.vsconfig
+Reports/logs/
+Reports/Captures/
+Reports/tmp/
+Content/MissileCircus/Generated/
+Source/MissileCircus/Diagnostics/BuildInfo.gen.h
