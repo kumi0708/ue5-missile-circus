@@ -147,4 +147,4 @@ Design, code and documents were made with Claude Code from the [specification](M
 
 This repository contains no external art and no additional libraries. The packaged app includes the Unreal Engine runtime, which is covered by the [Unreal Engine EULA](https://www.unrealengine.com/eula). Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.
 
-No license has been chosen yet. Please open an issue if you would like to reuse something.
+The code, documents and images in this repository are released under the [MIT License](LICENSE) (Copyright (c) 2026 shiraiAtu). It does not cover the Unreal Engine parts.

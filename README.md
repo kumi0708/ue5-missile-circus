@@ -147,4 +147,4 @@ powershell -ExecutionPolicy Bypass -File Scripts\test.ps1
 
 このリポジトリに外部のアート素材や追加ライブラリは含まれません。配布版にはUnreal Engineのランタイムが含まれ、[Unreal Engine EULA](https://www.unrealengine.com/eula)が適用されます。Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.
 
-ライセンスは未設定です。再利用を希望する場合はIssueで連絡してください。
+このリポジトリのコード、文書、画像は [MITライセンス](LICENSE) で公開しています（Copyright (c) 2026 shiraiAtu）。Unreal Engineの部分は対象外です。
